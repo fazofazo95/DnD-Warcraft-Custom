@@ -1,0 +1,6 @@
+characters.db
+frontend/node_modules/
+frontend/dist/
+*.exe
+server
+uploads/
