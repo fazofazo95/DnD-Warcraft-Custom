@@ -1,7 +1,7 @@
 export interface ArmorOption {
   id: string
   name: string
-  category: 'clothing' | 'light' | 'medium'
+  category: 'clothing' | 'light' | 'medium' | 'heavy'
   baseAC: number
   dexCap: number | null
   description: string
@@ -66,6 +66,54 @@ export const ARMORS: ArmorOption[] = [
     dexCap: 2,
     description: 'Overlapping metal scales on a leather backing. DEX bonus capped at +2.',
   },
+  {
+    id: 'breastplate',
+    name: 'Breastplate',
+    category: 'medium',
+    baseAC: 14,
+    dexCap: 2,
+    description: 'A fitted metal chest piece over leather padding. Provides solid protection while maintaining mobility. DEX bonus capped at +2.',
+  },
+  {
+    id: 'half_plate',
+    name: 'Half Plate',
+    category: 'medium',
+    baseAC: 15,
+    dexCap: 2,
+    description: 'Metal plates covering the chest, shoulders, and arms over chain mesh. DEX bonus capped at +2.',
+  },
+  {
+    id: 'ring_mail',
+    name: 'Ring Mail',
+    category: 'heavy',
+    baseAC: 14,
+    dexCap: 0,
+    description: 'Leather armor with heavy metal rings sewn throughout. Inferior to chain mail, but no DEX requirement. No DEX bonus applies.',
+  },
+  {
+    id: 'chain_mail',
+    name: 'Chain Mail',
+    category: 'heavy',
+    baseAC: 16,
+    dexCap: 0,
+    description: 'Interlocked metal rings covering the whole body, worn over padding. Requires Strength 13+. No DEX bonus applies.',
+  },
+  {
+    id: 'splint',
+    name: 'Splint Armor',
+    category: 'heavy',
+    baseAC: 17,
+    dexCap: 0,
+    description: 'Narrow vertical strips of metal riveted to a leather backing with chain mesh between. Requires Strength 15+. No DEX bonus applies.',
+  },
+  {
+    id: 'plate',
+    name: 'Plate Armor',
+    category: 'heavy',
+    baseAC: 18,
+    dexCap: 0,
+    description: 'Full-body fitted metal plates with padded underlayer. The pinnacle of mundane armor. Requires Strength 15+. No DEX bonus applies.',
+  },
 ]
 
 export const WEAPONS: WeaponOption[] = [
@@ -89,9 +137,17 @@ export const WEAPONS: WeaponOption[] = [
   { id: 'scimitar',   name: 'Scimitar',   category: 'martial_melee',   damage: '1d6 Slashing',    properties: 'Finesse, Light' },
   { id: 'battleaxe',  name: 'Battleaxe',  category: 'martial_melee',   damage: '1d8 Slashing',    properties: 'Versatile (1d10)' },
   { id: 'warhammer',  name: 'Warhammer',  category: 'martial_melee',   damage: '1d8 Bludgeoning', properties: 'Versatile (1d10)' },
+  // Martial Melee (heavy/two-handed)
+  { id: 'greatsword',  name: 'Greatsword',  category: 'martial_melee',  damage: '2d6 Slashing',    properties: 'Heavy, Two-Handed' },
+  { id: 'greataxe',   name: 'Greataxe',    category: 'martial_melee',  damage: '1d12 Slashing',   properties: 'Heavy, Two-Handed' },
+  { id: 'maul',       name: 'Maul',        category: 'martial_melee',  damage: '2d6 Bludgeoning', properties: 'Heavy, Two-Handed' },
+  { id: 'flail',      name: 'Flail',       category: 'martial_melee',  damage: '1d8 Bludgeoning', properties: '—' },
+  { id: 'halberd',    name: 'Halberd',     category: 'martial_melee',  damage: '1d10 Slashing',   properties: 'Heavy, Reach, Two-Handed' },
+  { id: 'pike',       name: 'Pike',        category: 'martial_melee',  damage: '1d10 Piercing',   properties: 'Heavy, Reach, Two-Handed' },
   // Martial Ranged
-  { id: 'hand_crossbow', name: 'Hand Crossbow', category: 'martial_ranged', damage: '1d6 Piercing', properties: 'Ammunition (30/120 ft), Light, Loading', ammoType: 'bolts', ammoCount: 150 },
-  { id: 'longbow',       name: 'Longbow',       category: 'martial_ranged', damage: '1d8 Piercing', properties: 'Ammunition (150/600 ft), Heavy, Two-Handed', ammoType: 'arrows', ammoCount: 150 },
+  { id: 'hand_crossbow',  name: 'Hand Crossbow',  category: 'martial_ranged', damage: '1d6 Piercing',  properties: 'Ammunition (30/120 ft), Light, Loading',         ammoType: 'bolts',  ammoCount: 150 },
+  { id: 'longbow',        name: 'Longbow',        category: 'martial_ranged', damage: '1d8 Piercing',  properties: 'Ammunition (150/600 ft), Heavy, Two-Handed',      ammoType: 'arrows', ammoCount: 150 },
+  { id: 'heavy_crossbow', name: 'Heavy Crossbow', category: 'martial_ranged', damage: '1d10 Piercing', properties: 'Ammunition (100/400 ft), Heavy, Loading, Two-Handed', ammoType: 'bolts', ammoCount: 150 },
 ]
 
 const ARMOR_PROF: Record<string, 'none' | 'light' | 'medium' | 'all'> = {
@@ -109,25 +165,65 @@ const WEAPON_PROF: Record<string, 'simple' | 'monk' | 'bard_rogue' | 'all'> = {
 
 const SHIELD_CLASSES = new Set(['Barbarian', 'Cleric', 'Druid', 'Fighter', 'Paladin', 'Ranger'])
 
-export function getAvailableArmors(className: string): ArmorOption[] {
-  const prof = ARMOR_PROF[className] ?? 'none'
+export function getAvailableArmors(
+  className: string,
+  featureChoices?: Record<string, string>,
+  feats?: string[],
+): ArmorOption[] {
+  let prof: 'none' | 'light' | 'medium' | 'all' = ARMOR_PROF[className] ?? 'none'
+  if (className === 'Cleric' && featureChoices?.['Cleric:Divine Order'] === 'Protector') prof = 'all'
+  if (feats?.includes('Heavily Armored') && prof !== 'all') prof = 'all'
+  if (feats?.includes('Moderately Armored') && (prof === 'none' || prof === 'light')) prof = 'medium'
+  if (feats?.includes('Lightly Armored') && prof === 'none') prof = 'light'
+
   if (prof === 'none')   return ARMORS.filter(a => a.category === 'clothing')
-  if (prof === 'light')  return ARMORS.filter(a => a.category !== 'medium')
-  if (prof === 'medium') return ARMORS
+  if (prof === 'light')  return ARMORS.filter(a => a.category === 'clothing' || a.category === 'light')
+  if (prof === 'medium') return ARMORS.filter(a => a.category !== 'heavy')
   return ARMORS
 }
 
-export function getAvailableWeapons(className: string): WeaponOption[] {
-  const prof = WEAPON_PROF[className] ?? 'simple'
+export function getAvailableWeapons(
+  className: string,
+  featureChoices?: Record<string, string>,
+  feats?: string[],
+): WeaponOption[] {
+  let prof: 'simple' | 'monk' | 'bard_rogue' | 'all' = WEAPON_PROF[className] ?? 'simple'
+  if (className === 'Cleric' && featureChoices?.['Cleric:Divine Order'] === 'Protector') prof = 'all'
+  if (className === 'Druid' && featureChoices?.['Druid:Primal Order'] === 'Warden') prof = 'all'
+  if (feats?.includes('Martial Weapon Training')) prof = 'all'
+
   const bardRogueExtra = new Set(['hand_crossbow', 'longsword', 'rapier', 'shortsword'])
-  if (prof === 'all')      return WEAPONS
+  if (prof === 'all')        return WEAPONS
   if (prof === 'bard_rogue') return WEAPONS.filter(w => w.category.startsWith('simple') || bardRogueExtra.has(w.id))
-  if (prof === 'monk')     return WEAPONS.filter(w => w.category.startsWith('simple') || w.id === 'shortsword')
+  if (prof === 'monk')       return WEAPONS.filter(w => w.category.startsWith('simple') || w.id === 'shortsword')
   return WEAPONS.filter(w => w.category.startsWith('simple'))
 }
 
 export function canUseShield(className: string): boolean {
   return SHIELD_CLASSES.has(className)
+}
+
+export function getArmorProfLabel(className: string, featureChoices?: Record<string, string>, feats?: string[]): string {
+  let prof: 'none' | 'light' | 'medium' | 'all' = ARMOR_PROF[className] ?? 'none'
+  if (className === 'Cleric' && featureChoices?.['Cleric:Divine Order'] === 'Protector') prof = 'all'
+  if (feats?.includes('Heavily Armored') && prof !== 'all') prof = 'all'
+  if (feats?.includes('Moderately Armored') && (prof === 'none' || prof === 'light')) prof = 'medium'
+  if (feats?.includes('Lightly Armored') && prof === 'none') prof = 'light'
+  if (prof === 'none') return 'None'
+  if (prof === 'light') return 'Light Armor'
+  if (prof === 'medium') return 'Light + Medium Armor'
+  return 'All Armor (Light, Medium, Heavy)'
+}
+
+export function getWeaponProfLabel(className: string, featureChoices?: Record<string, string>, feats?: string[]): string {
+  let prof: 'simple' | 'monk' | 'bard_rogue' | 'all' = WEAPON_PROF[className] ?? 'simple'
+  if (className === 'Cleric' && featureChoices?.['Cleric:Divine Order'] === 'Protector') prof = 'all'
+  if (className === 'Druid' && featureChoices?.['Druid:Primal Order'] === 'Warden') prof = 'all'
+  if (feats?.includes('Martial Weapon Training')) prof = 'all'
+  if (prof === 'all') return 'Simple + Martial Weapons'
+  if (prof === 'bard_rogue') return 'Simple Weapons + Hand Crossbow, Longsword, Rapier, Shortsword'
+  if (prof === 'monk') return 'Simple Weapons + Shortsword'
+  return 'Simple Weapons'
 }
 
 export function armorACFormula(armor: ArmorOption, className: string): string {
@@ -136,6 +232,7 @@ export function armorACFormula(armor: ArmorOption, className: string): string {
     if (className === 'Barbarian') return '10 + DEX mod + CON mod (Unarmored Defense)'
     return '10 + DEX mod (full)'
   }
+  if (armor.category === 'heavy') return `${armor.baseAC} (no DEX bonus)`
   if (armor.dexCap === null) return `${armor.baseAC} + DEX mod (full)`
   return `${armor.baseAC} + DEX mod (max +${armor.dexCap})`
 }
@@ -192,11 +289,16 @@ export function getItemForSlot(slotKey: string, itemId: string): AnyItem | null 
   return null
 }
 
-export function getOptionsForSlot(slotKey: string, className: string): AnyItem[] {
-  if (slotKey === 'chest') return getAvailableArmors(className)
+export function getOptionsForSlot(
+  slotKey: string,
+  className: string,
+  featureChoices?: Record<string, string>,
+  feats?: string[],
+): AnyItem[] {
+  if (slotKey === 'chest') return getAvailableArmors(className, featureChoices, feats)
   if (slotKey === 'offhand') return canUseShield(className) ? [SHIELD] : []
-  if (slotKey === 'melee') return getAvailableWeapons(className).filter(w => (w as WeaponOption).category.includes('melee'))
-  if (slotKey === 'ranged') return getAvailableWeapons(className).filter(w => (w as WeaponOption).category.includes('ranged'))
+  if (slotKey === 'melee') return getAvailableWeapons(className, featureChoices, feats).filter(w => (w as WeaponOption).category.includes('melee'))
+  if (slotKey === 'ranged') return getAvailableWeapons(className, featureChoices, feats).filter(w => (w as WeaponOption).category.includes('ranged'))
   return []
 }
 
@@ -240,6 +342,8 @@ export function acBreakdownLines(
     } else {
       lines.push({ label: 'DEX mod', value: fmt(dexMod) })
     }
+  } else if (armor.category === 'heavy') {
+    lines.push({ label: armor.name, value: `${armor.baseAC}`, note: 'no DEX bonus' })
   } else {
     lines.push({ label: armor.name, value: `${armor.baseAC}` })
     const cappedDex = armor.dexCap !== null ? Math.min(dexMod, armor.dexCap) : dexMod
@@ -283,6 +387,8 @@ export function calculateAC(
     } else {
       ac = 10 + dexMod
     }
+  } else if (armor.category === 'heavy') {
+    ac = armor.baseAC
   } else {
     const cappedDex = armor.dexCap !== null ? Math.min(dexMod, armor.dexCap) : dexMod
     ac = armor.baseAC + cappedDex

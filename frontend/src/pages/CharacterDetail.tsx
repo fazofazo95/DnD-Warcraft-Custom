@@ -7,11 +7,12 @@ import { ALL_SKILLS, SAVING_THROW_INFO } from '../data/skills'
 import {
   emptySlots, initialSlotsFromCreation, getItemForSlot, getOptionsForSlot,
   itemStatLine, calculateACFromSlots, acBreakdownLines, SLOT_LABELS, ARMORS,
+  getArmorProfLabel, getWeaponProfLabel, canUseShield,
   type EquipmentSlots, type SlotKey, type AnyItem, type BreakdownLine,
 } from '../data/equipment'
 import {
   formatClassLevels, FIGHTING_STYLES, MASTERY_WEAPONS,
-  CLASS_LEVEL_FEATURES, getSpellSlotInfo,
+  CLASS_LEVEL_FEATURES, SUBCLASS_LEVEL_FEATURES, SUBCLASS_REPLACED_FEATURES, getSpellSlotInfo,
 } from '../data/levelFeatures'
 import type { LevelFeatureDef } from '../data/levelFeatures'
 import type { CharacterFeatures } from '../types/character'
@@ -230,17 +231,19 @@ function resolveChoiceValue(
 
 // ── Slot card ─────────────────────────────────────────────────────────────────
 
-function SlotCard({ slotKey, itemId, className, editing, onEdit, onSelect, onClear }: {
+function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, onEdit, onSelect, onClear }: {
   slotKey: SlotKey
   itemId: string
   className: string
+  featureChoices?: Record<string, string>
+  feats?: string[]
   editing: boolean
   onEdit: () => void
   onSelect: (id: string) => void
   onClear: () => void
 }) {
   const item = getItemForSlot(slotKey, itemId)
-  const options = getOptionsForSlot(slotKey, className)
+  const options = getOptionsForSlot(slotKey, className, featureChoices, feats)
   const hasOptions = options.length > 0
 
   return (
@@ -303,14 +306,16 @@ export default function CharacterDetail() {
     description: string; castingTime: string; range: string; duration: string; concentration: boolean
   }>>({})
   const [showLevelUpPopup, setShowLevelUpPopup] = useState(false)
+  const [raceMap, setRaceMap] = useState<Record<string, { size: string; speed: number; darkvision?: number; description: string; faction: string; traits: { name: string; description: string }[]; lineages?: { name: string; description: string }[] }>>({})
 
   async function load() {
     setLoading(true)
     try {
-      const [charRes, featsRes, spellsRes] = await Promise.all([
+      const [charRes, featsRes, spellsRes, racesRes] = await Promise.all([
         fetch(`/api/characters/${id}`),
         fetch('/api/feats'),
         fetch('/api/spells'),
+        fetch('/api/races'),
       ])
       if (!charRes.ok) { navigate('/characters'); return }
       const data: Character = await charRes.json()
@@ -330,6 +335,12 @@ export default function CharacterDetail() {
         const sm: typeof spellMap = {}
         for (const s of sp) sm[s.id] = { name: s.name, level: s.level, school: s.school, description: s.description, castingTime: s.castingTime, range: s.range, duration: s.duration, concentration: s.concentration }
         setSpellMap(sm)
+      }
+      if (racesRes.ok) {
+        const raceList: { name: string; size: string; speed: number; darkvision?: number; description: string; faction: string; traits: { name: string; description: string }[]; lineages?: { name: string; description: string }[] }[] = await racesRes.json()
+        const rm: typeof raceMap = {}
+        for (const r of raceList) rm[r.name] = r
+        setRaceMap(rm)
       }
     } catch {
       navigate('/characters')
@@ -643,6 +654,8 @@ export default function CharacterDetail() {
                   slotKey={slotKey}
                   itemId={slots[slotKey]}
                   className={character.class}
+                  featureChoices={character.characterFeatures?.featureChoices ?? {}}
+                  feats={[character.feat, character.feat2].filter(Boolean)}
                   editing={editingSlot === slotKey}
                   onEdit={() => setEditingSlot(editingSlot === slotKey ? null : slotKey)}
                   onSelect={(itemId) => handleSelect(slotKey, itemId)}
@@ -671,6 +684,79 @@ export default function CharacterDetail() {
             </div>
           </div>
         )}
+
+        {/* Racial Traits */}
+        {(() => {
+          const raceData = raceMap[character.species]
+          if (!raceData) return null
+          return (
+            <div>
+              <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">
+                Racial Traits — {character.species}
+              </h2>
+              <div className="bg-dark-card border border-dark-border rounded">
+                <div className="px-4 py-2 border-b border-dark-border flex items-center gap-4 flex-wrap text-xs font-body text-gray-500">
+                  <span>Size: <span className="text-gray-300">{raceData.size}</span></span>
+                  <span>Speed: <span className="text-gray-300">{raceData.speed} ft</span></span>
+                  {raceData.faction && <span>Faction: <span className="text-gray-300">{raceData.faction}</span></span>}
+                  {character.lineage && (
+                    <span>Lineage: <span className="text-gray-300">{character.lineage}</span></span>
+                  )}
+                </div>
+                {raceData.description && (
+                  <p className="px-4 pt-3 pb-0 text-xs font-body text-gray-500 italic leading-relaxed">{raceData.description}</p>
+                )}
+                <div className="p-3 space-y-2">
+                  {raceData.traits.map(trait => (
+                    <div key={trait.name} className="flex gap-2">
+                      <span className="text-gold/50 text-xs mt-0.5 shrink-0">◆</span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-display text-white leading-tight">{trait.name}</div>
+                        <p className="text-xs font-body text-gray-500 mt-0.5 leading-relaxed">{trait.description}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {raceData.lineages && raceData.lineages.length > 0 && character.lineage && (
+                  <div className="border-t border-dark-border px-4 pb-3 pt-2">
+                    <p className="text-gray-500 font-display text-[10px] uppercase tracking-wider mb-1">Lineage: {character.lineage}</p>
+                    {raceData.lineages.filter(l => l.name === character.lineage).map(l => (
+                      <p key={l.name} className="text-xs font-body text-gray-400 leading-relaxed">{l.description}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })()}
+
+        {/* Proficiencies */}
+        {(() => {
+          const fc = character.characterFeatures?.featureChoices ?? {}
+          const feats = [character.feat, character.feat2].filter(Boolean)
+          const armorLabel = getArmorProfLabel(character.class, fc, feats)
+          const weaponLabel = getWeaponProfLabel(character.class, fc, feats)
+          const hasShieldProf = canUseShield(character.class)
+          return (
+            <div>
+              <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Proficiencies</h2>
+              <div className="bg-dark-card border border-dark-border rounded p-4 space-y-2 font-body text-sm">
+                <div className="flex gap-2">
+                  <span className="text-gray-500 w-20 shrink-0">Armor</span>
+                  <span className="text-gray-200">{armorLabel}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-gray-500 w-20 shrink-0">Weapons</span>
+                  <span className="text-gray-200">{weaponLabel}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-gray-500 w-20 shrink-0">Shield</span>
+                  <span className={hasShieldProf ? 'text-gray-200' : 'text-gray-600'}>{hasShieldProf ? 'Yes' : 'No'}</span>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
 
         {/* Class Features — all features gained per level */}
         {(() => {
@@ -702,12 +788,30 @@ export default function CharacterDetail() {
                             <div className="space-y-2">
                               {visible.map((feat, fi) => {
                                 const resolved = resolveChoiceValue(feat, cls, charFeat)
+
+                                const isEbonBlade = cls === 'Paladin' && charFeat.subclasses?.['Paladin'] === 'Oath of the Ebon Blade'
+                                const replacedFeatures = SUBCLASS_REPLACED_FEATURES[cls]?.[charFeat.subclasses?.[cls] ?? ''] ?? []
+
+                                // Hide features replaced by the DK subclass
+                                if (isEbonBlade && replacedFeatures.includes(feat.name)) return null
+
+                                // Death Knight: replace Lay on Hands display with Death Coil
+                                const chaMod = Math.floor((character.cha - 10) / 2)
+                                const deathCoilDice = Math.max(1, 1 + chaMod)
+                                const displayName = isEbonBlade && feat.name === 'Lay on Hands' ? 'Death Coil' : feat.name
+                                const displayDesc = isEbonBlade && feat.name === 'Lay on Hands'
+                                  ? `Replaces Lay on Hands. Your creature type becomes Undead. Pool of ${deathCoilDice} d8${deathCoilDice !== 1 ? 's' : ''} (1 + CHA modifier, min 1). Bonus Action: target a creature within 60 ft and force a CON save, expending up to your CHA modifier dice (min 1). Failed save = Necrotic damage equal to roll total; success = half. If the target is Undead, you may restore HP equal to the roll total instead. Pool recharges on Long Rest.`
+                                  : feat.description
+
                                 return (
                                   <div key={fi} className="flex gap-2">
                                     <span className="text-gold/50 text-xs mt-0.5 shrink-0">◆</span>
                                     <div className="min-w-0">
                                       <div className="text-sm font-display text-white leading-tight">
-                                        {feat.name}
+                                        {displayName}
+                                        {isEbonBlade && feat.name === 'Lay on Hands' && (
+                                          <span className="text-gray-600 font-body font-normal ml-1 text-xs">(replaces Lay on Hands)</span>
+                                        )}
                                         {resolved && (
                                           <span className="text-gold font-body font-normal ml-1 text-xs">
                                             · {resolved}
@@ -716,7 +820,7 @@ export default function CharacterDetail() {
                                       </div>
                                       {!feat.isChoice && (
                                         <p className="text-xs font-body text-gray-500 mt-0.5 leading-relaxed">
-                                          {feat.description}
+                                          {displayDesc}
                                         </p>
                                       )}
                                       {feat.isChoice && !resolved && feat.name !== 'Ability Score Improvement' && (
@@ -730,6 +834,39 @@ export default function CharacterDetail() {
                           </div>
                         )
                       })}
+                      {/* Subclass features (e.g. Death Knight) grouped by unlock level */}
+                      {(() => {
+                        const subclass = charFeat.subclasses?.[cls]
+                        if (!subclass) return null
+                        const subclassFeaturesByLevel = SUBCLASS_LEVEL_FEATURES[cls]?.[subclass]
+                        if (!subclassFeaturesByLevel) return null
+                        const unlockedLevels = Object.keys(subclassFeaturesByLevel)
+                          .map(Number).filter(lv => lv <= clsLevel).sort((a, b) => a - b)
+                        if (unlockedLevels.length === 0) return null
+                        return (
+                          <>
+                            {unlockedLevels.map(lv => (
+                              <div key={`sub-${lv}`}>
+                                <div className="text-gray-600 font-display text-[10px] uppercase tracking-wider mb-2 pb-1 border-b border-dark-border/50">
+                                  {subclass} — Level {lv}
+                                </div>
+                                <div className="space-y-2">
+                                  {subclassFeaturesByLevel[lv].map((sf, si) => (
+                                    <div key={si} className="flex gap-2">
+                                      <span className="text-gold/50 text-xs mt-0.5 shrink-0">◆</span>
+                                      <div className="min-w-0">
+                                        <div className="text-sm font-display text-white leading-tight">{sf.name}</div>
+                                        <p className="text-xs font-body text-gray-500 mt-0.5 leading-relaxed">{sf.description}</p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )
+                      })()}
+
                       {/* Level feats gained through ASI choices */}
                       {charFeat.levelFeats && charFeat.levelFeats.length > 0 && clsLevel >= 4 && (
                         <div>

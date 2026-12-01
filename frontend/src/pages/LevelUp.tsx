@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import type { Character } from '../types/character'
 import { CLASSES } from '../data/classes'
@@ -83,6 +83,23 @@ export default function LevelUp() {
   const [featureChoiceSelections, setFeatureChoiceSelections] = useState<Record<string, string>>({})
 
   const [spellFilter, setSpellFilter] = useState('')
+  const ebonBladeAutoApplied = useRef(false)
+
+  // When first picking Oath of the Ebon Blade at level 3, auto-remove existing Paladin spells
+  const currentStepForHook = steps[currentStepIdx]
+  useEffect(() => {
+    if (currentStepForHook !== 'spells' || chosenSubclass !== 'Oath of the Ebon Blade') return
+    if (ebonBladeAutoApplied.current) return
+    ebonBladeAutoApplied.current = true
+    const paladinIds = new Set(spells.filter(s => s.classes.includes('Paladin')).map(s => s.id))
+    const toRemove = (character?.spellsKnown ?? []).filter(id => paladinIds.has(id))
+    if (toRemove.length > 0) setSpellsRemoved(toRemove)
+  }, [currentStepForHook, chosenSubclass])
+
+  // Reset ref when subclass or class changes
+  useEffect(() => {
+    ebonBladeAutoApplied.current = false
+  }, [chosenSubclass, chosenClass])
 
   useEffect(() => {
     Promise.all([
@@ -135,7 +152,16 @@ export default function LevelUp() {
 
   const castingType = CLASS_SPELLCASTING[chosenClass]
   const maxSL = castingType && castingType !== 'none' ? maxSpellLevel(newClassLevel, castingType) : 0
-  const classSpells = spells.filter(s => s.classes.includes(chosenClass))
+
+  // Death Knight (Oath of the Ebon Blade) uses its own spell list, not standard Paladin
+  const isEbonBlade = chosenClass === 'Paladin' && (
+    chosenSubclass === 'Oath of the Ebon Blade' ||
+    character?.characterFeatures?.subclasses?.['Paladin'] === 'Oath of the Ebon Blade'
+  )
+
+  const classSpells = isEbonBlade
+    ? spells.filter(s => s.classes.includes('Death Knight'))
+    : spells.filter(s => s.classes.includes(chosenClass))
   const cantripsForClass = classSpells.filter(s => s.level === 0)
   const levelSpellsForClass = classSpells.filter(s => s.level > 0 && s.level <= maxSL)
 
@@ -146,7 +172,11 @@ export default function LevelUp() {
     : spellAbilityKey === 'INT' ? character.int
     : 10
   const spellAbilityMod = Math.floor((spellAbilityScore - 10) / 2)
-  const spellLimit = getSpellLimit(chosenClass, newClassLevel, spellAbilityMod)
+  const allFeatureChoices = {
+    ...(character?.characterFeatures?.featureChoices ?? {}),
+    ...featureChoiceSelections,
+  }
+  const spellLimit = getSpellLimit(chosenClass, newClassLevel, spellAbilityMod, allFeatureChoices)
 
   const currentKnown = new Set(character.spellsKnown ?? [])
   const previewKnown = new Set([
@@ -255,7 +285,12 @@ export default function LevelUp() {
       case 'subclass': return chosenSubclass !== ''
       case 'weaponMastery': return chosenMasteries.length === masteryTotal
       case 'invocations': return chosenInvocations.length === invocationsCount
-      case 'spells': return true
+      case 'spells': {
+        if (isEbonBlade) return true
+        if (spellLimit.cantrips > 0 && previewClassCantrips.length > spellLimit.cantrips) return false
+        if (spellLimit.spells > 0 && previewClassSpells.length > spellLimit.spells) return false
+        return true
+      }
       case 'asi': {
         if (asiOrFeat === 'feat') return featChoice !== ''
         const total = Object.values(asiChoice).reduce((a, b) => a + b, 0)
@@ -712,15 +747,31 @@ export default function LevelUp() {
               : `${previewClassSpells.length}/${spellLimit.spells} spells`)
             : ''
 
+          const removedPaladinSpells = spellsRemoved.length > 0
+            ? spells.filter(s => spellsRemoved.includes(s.id))
+            : []
+
           return (
             <div className="space-y-5">
               <div>
-                <h2 className="text-2xl font-display text-gold mb-1">{chosenClass} Spells</h2>
+                <h2 className="text-2xl font-display text-gold mb-1">
+                  {isEbonBlade ? 'Death Knight Spells' : `${chosenClass} Spells`}
+                </h2>
                 <div className="flex items-center gap-4 text-sm font-body text-gray-400">
-                  <span>Max spell level: {maxSL > 0 ? ORDINALS[maxSL - 1] : '—'}</span>
+                  {isEbonBlade
+                    ? <span className="text-gray-500">Death Knight-exclusive spell list replaces Paladin spells.</span>
+                    : <span>Max spell level: {maxSL > 0 ? ORDINALS[maxSL - 1] : '—'}</span>
+                  }
                   {styleLabel && <span className="text-gold/70">{styleLabel}</span>}
                 </div>
               </div>
+
+              {isEbonBlade && removedPaladinSpells.length > 0 && (
+                <div className="bg-red-900/20 border border-red-700/40 rounded px-4 py-2.5 font-body text-xs text-red-300">
+                  <span className="font-display text-red-400">Paladin spells removed: </span>
+                  {removedPaladinSpells.map(s => s.name).join(', ')}
+                </div>
+              )}
 
               <input
                 type="text"

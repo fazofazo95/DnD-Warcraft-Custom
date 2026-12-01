@@ -4,59 +4,115 @@
 ---
 
 ## Death Knight
-**Base Class:** Paladin (Oath of Ebon Blade subclass)  
+**Base Class:** Paladin (Oath of the Ebon Blade subclass)  
 **Hero Class:** Starts at level 3+
 
-### Oath of Ebon Blade (Paladin Subclass)
+### Oath of the Ebon Blade (Paladin Subclass)
 *Raise an Army of the Dead to Crush Your Enemies*
 
-#### Level 1: Death Coil (replaces Lay On Hands)
-Instead of Lay On Hands, you have a pool of d8s you can expend. The pool starts with a number of d8s equal to 1 + your Charisma modifier. You regain all expended d8s when you finish a Long Rest.
+#### Level 1: Death Coil (replaces Lay on Hands)
+This feature replaces the Lay on Hands feature of the Paladin class.  
+Your creature type becomes Undead.  
+You have a pool of d8s to fuel this ability. The number of dice in the pool equals 1 + your Charisma modifier (minimum of one die).  
+As a Bonus Action, you can target a creature you can see within 60 feet of yourself and force it to make a Constitution saving throw, expending dice from the pool. The maximum number of dice you can expend at once equals your Charisma modifier (minimum of one die). Roll the dice you expend. The target takes Necrotic damage equal to the roll's total on a failed save or half as much damage on a successful one. If the target is an Undead, you can choose to have it regain Hit Points equal to the roll's total instead.  
+Your pool regains all expended dice when you finish a Long Rest.
 
 #### Level 2: Runic Smite (replaces Divine Smite)
-When you hit a creature with a melee weapon attack, you can expend one d8 from your Death Coil pool to deal extra Necrotic damage equal to the die rolled, instead of using a spell slot for Divine Smite.
+This feature replaces the Paladin's Divine Smite feature.  
+You always have the Rune Strike spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest.
 
-#### Level 3: Oath of Ebon Blade Spells
-Always prepared spells by Paladin level:
-- Level 3: Animate Dead, Inflict Wounds
-- Level 5: Blindness/Deafness, Ray of Enfeeblement
-- Level 9: Bestow Curse, Vampiric Touch
-- Level 13: Blight, Death Ward
-- Level 17: Antilife Shell, Contagion
+#### Level 3: Oath of the Ebon Blade Spells
+The magic of your oath and your Runeforging feature ensure you always have certain spells prepared. When you reach a Paladin level specified below, you thereafter always have the listed spells prepared.
+
+| Paladin Level | Spells (All)      | Spells (Blood)   | Spells (Frost)    | Spells (Unholy)      |
+|---------------|-------------------|------------------|-------------------|----------------------|
+| 3             | Death Grip        | Vampiric Blood   | Chains of Ice     | Scourge Strike       |
+| 5             | —                 | Death and Decay  | Frostscythe       | Ray of Enfeeblement  |
+| 9             | Summon Undead     | Leeching Strike  | Spiritual Weapon  | Bestow Curse         |
+| 13            | Freedom of Movement | Evard's Black Tentacles | Remorseless Winter | Blight         |
+| 17            | Circle of Power   | Bonestorm        | Ice Storm         | Cone of Cold         |
+
+Spells marked with * are Death Knight-exclusive spells (see Death Knight Spells below).
 
 #### Level 3: Runeforging
-You can inscribe a magical rune onto your weapon during a Short or Long Rest (no action required). Choose one of the following runes:
-- **Blood Rune:** Your weapon deals +1d4 Necrotic damage on a hit. When you deal this bonus damage, you regain 1 HP.
-- **Frost Rune:** Your weapon deals +1d4 Cold damage on a hit. When you deal this bonus damage, the target's Speed is reduced by 10 feet until the end of its next turn.
-- **Unholy Rune:** Your weapon deals +1d4 Necrotic damage on a hit. When you deal this bonus damage, the target has Disadvantage on its next attack roll before the end of its next turn.
+When you finish a Long Rest, you can inscribe one of the following runes on a melee weapon you are holding, or transfer the rune to a different weapon. Whenever you gain a level, you can replace it with a different rune.
+
+- **Blood Rune:** When you inscribe this rune and whenever you finish a Long Rest while the rune is inscribed, you gain Temporary Hit Points equal to your Charisma modifier plus your Paladin level. While wielding your inscribed weapon, you gain these Temporary Hit Points whenever you reduce an enemy to 0 Hit Points.
+- **Frost Rune:** While wielding your inscribed weapon, damage from your weapon attacks, Paladin spells, and Paladin features ignores Resistance to Cold damage. When you make the extra attack of the Light property and hit while wielding your inscribed weapon, you deal an extra 1d4 Cold damage.
+- **Unholy Rune:** While wielding your inscribed weapon, damage from your weapon attacks, Paladin spells, and Paladin features ignores Resistance to Necrotic damage. If your inscribed weapon has the Heavy property, the first creature you hit with it each turn takes extra Necrotic damage equal to your Charisma modifier (minimum 1).
 
 #### Level 3: Runic Power (Channel Divinity)
-Immediately after you hit a creature with Rune Strike (the Runic Smite feature), you can expend one use of your Channel Divinity as a free action to regain one expended d8 in your Death Coil pool.
+Immediately after you cast Rune Strike, you can expend one use of your Channel Divinity to gain one of the following benefits based on the rune inscribed on your weapon:
 
-#### Level 5: Faithful Steed
-When you summon your mount via Find Steed or similar, you may choose an Undead creature type for the mount's appearance (the DM determines valid options).
+- **Blood Rune:** You regain a number of Hit Points equal to the Necrotic damage dealt with your Rune Strike.
+- **Frost Rune:** Frost covers your weapon and shatters on impact. The target of your Rune Strike and each enemy in a 10-foot Emanation originating from the target take 2d6 Cold damage.
+- **Unholy Rune:** The target of your Rune Strike is cursed until the end of your next turn. The next time the cursed target makes a saving throw, it subtracts 1d6 from the roll, and the curse ends.
+
+#### Level 5: Faithful Steed (Death Knight)
+In addition to the benefits of the Paladin's Faithful Steed feature, when you cast Find Steed, the Otherworldly Steed can be Undead. An Undead steed deals Necrotic damage with its Otherworldly Slam action and has this Bonus Action:  
+**Ghostly Stride (Undead Only; Recharges After a Long Rest):** The steed and its rider can move through other creatures and objects this turn as if they were Difficult Terrain. Both steed and rider take 5 (1d10) Force damage if they end their turn inside an object.
 
 #### Level 7: Aura of Deathly Endurance
-Allies within your Aura of Protection gain Resistance to Cold, Necrotic, and Psychic damage.
+You and your allies have Resistance to Cold, Necrotic, and Psychic damage while in your Aura of Protection.
 
-#### Level 11: Runic Strikes
-Whenever you hit a creature with a weapon attack, you deal an extra 1d8 Necrotic damage.
+#### Level 11: Runic Strikes (replaces Radiant Strikes)
+This feature replaces the Paladin's Radiant Strikes feature.  
+When you hit a target with an attack roll using a melee weapon or an Unarmed Strike, the target takes an extra 1d8 Necrotic damage.
 
-#### Level 14: Improved Death Coil
-Your Death Coil pool now replenishes to a maximum of your Charisma modifier + your Proficiency Bonus d8s (instead of 1 + Charisma modifier).
+#### Level 14: Improved Death Coil (replaces Restoring Touch)
+This feature replaces the Paladin's Restoring Touch feature.  
+When you use Death Coil to deal damage, the target takes extra Necrotic damage equal to your Charisma modifier (minimum 1) whether or not it fails its saving throw. If the target is an Undead, and you have it regain Hit Points, it regains additional Hit Points equal to your Paladin level.
 
 #### Level 15: Runic Mastery (Channel Divinity)
-Once per Long Rest as an action, expend one use of Channel Divinity to trigger a powerful runic effect based on your active rune:
-- **Blood Rune:** Regain HP equal to your Paladin level.
-- **Frost Rune:** All creatures within 15 ft of you have their Speed reduced to 0 until the end of your next turn (CON save to halve the duration to end of their own next turn).
-- **Unholy Rune:** Raise one corpse within 30 ft as a Zombie or Skeleton (as per Animate Dead) under your control for 24 hours.
+Once per Long Rest, you can invoke the power of the rune inscribed on your weapon. The effect depends on the rune:
+
+- **Blood Rune:** When a creature hits another creature you can see within 10 feet of you with an attack roll, you can take a Reaction to reduce the damage the target takes by your Paladin level. You then lose a number of Hit Points equal to your Paladin level.
+- **Frost Rune:** When you take the Attack action on your turn, you can replace one attack with an exhalation of frost magic in a 30-foot Cone. Each creature in that area makes a Dexterity saving throw against your spell save DC. A creature takes 8d6 Cold damage on a failed save or half as much on a successful one.
+- **Unholy Rune:** When you cast Summon Undead, you can modify it so the spell doesn't require Concentration. If you do so, the spell's duration becomes 1 minute, and when summoned, the Undead Spirit has Temporary Hit Points equal to your Paladin level plus your Charisma modifier. The first time each turn the spirit hits a creature, it deals extra Necrotic damage equal to half your Paladin level (round up).
 
 #### Level 20: Aspect of the Horsemen
-As a Bonus Action, you can assume the aspect of a Death Knight commander for 1 minute. For the duration, you gain the following benefits:
-- Fly Speed of 60 feet (spectral steed).
-- Immunity to the Frightened and Charmed conditions.
-- Whenever you deal Necrotic damage, one creature of your choice within 30 feet regains HP equal to half the damage dealt.
-Once you use this feature, you can't use it again until you finish a Long Rest.
+As a Bonus Action, you gain the benefits below for 10 minutes or until you end them (no action required). Once you use this feature, you can't use it again until you finish a Long Rest. You can also restore your use of it by expending a level 5 spell slot.
+
+- **Generate Runic Power:** You can restore a use of your Runic Mastery by expending a level 4 spell slot (no action required).
+- **Runeforging:** When you use your Runic Power and Runic Mastery features, you can choose any effect, not just the one that corresponds to the rune inscribed on your weapon.
+
+---
+
+### Death Knight Spells
+The following spells are exclusive to Paladins with the Oath of the Ebon Blade subclass.
+
+| Level | Spell              | Concentration |
+|-------|--------------------|---------------|
+| 1     | Death Grip         | No            |
+| 1     | Rune Strike        | No            |
+| 1     | Chains of Ice      | Yes           |
+| 1     | Scourge Strike     | No            |
+| 2     | Vampiric Blood     | No            |
+| 2     | Death and Decay    | Yes           |
+| 3     | Frostscythe        | No            |
+| 3     | Leeching Strike    | No            |
+| 5     | Remorseless Winter | Yes           |
+| 5     | Bonestorm          | No            |
+
+**Death Grip** (Level 1, Transmutation, Action, Range 60 ft): You reach out with necrotic energy and pull a creature toward you. The target makes a STR saving throw. On a failed save, it is pulled up to 15 feet in a straight line toward you, and if it ends adjacent to you, its speed is 0 until the start of your next turn.
+
+**Rune Strike** (Level 1, Necromancy, Bonus Action, Melee): You channel runic energy into a weapon attack. Make a melee weapon attack. On a hit, the attack deals an extra 2d8 Necrotic damage, and the target cannot regain Hit Points until the start of your next turn.
+
+**Chains of Ice** (Level 1, Conjuration, Action, Range 60 ft, Concentration 1 min): Chains of frost erupt around a creature you can see within range. The target must succeed on a STR saving throw or be Restrained. The target can repeat the save at the end of each of its turns, ending the effect on a success.
+
+**Scourge Strike** (Level 1, Necromancy, Action, Melee): You strike with the Scourge's taint. Make a melee weapon attack. On a hit, the target takes weapon damage plus 1d8 Necrotic damage, and it has Disadvantage on its next saving throw before the start of your next turn.
+
+**Vampiric Blood** (Level 2, Necromancy, Bonus Action, Self): You draw power from the blood of fallen foes. You gain Temporary Hit Points equal to 2d8 + your CHA modifier. While these Temporary Hit Points persist, the next time you deal damage you regain HP equal to half the damage dealt.
+
+**Death and Decay** (Level 2, Necromancy, Action, Range 60 ft, Concentration 1 min): A 15-foot-radius sphere of corrupted ground erupts at a point you choose within range. The area is Difficult Terrain. Any creature that enters or starts its turn in the area takes 2d6 Necrotic damage. Undead creatures you control are immune to this damage.
+
+**Frostscythe** (Level 3, Evocation, Action, 15-foot Cone): You sweep a blade of frost magic before you. Each creature in a 15-foot Cone makes a CON saving throw, taking 4d8 Cold damage on a failed save or half on a success. Creatures that fail have their speed halved until the start of your next turn.
+
+**Leeching Strike** (Level 3, Necromancy, Action, Melee): You make a life-draining weapon attack. Make a melee weapon attack. On a hit, the target takes weapon damage plus 2d8 Necrotic damage, and you regain Hit Points equal to the Necrotic damage dealt.
+
+**Remorseless Winter** (Level 5, Conjuration, Action, Self (30-foot Emanation), Concentration 1 min): A blizzard rages in a 30-foot Emanation centered on you. The area is Difficult Terrain. Each creature that starts its turn in the area must make a CON saving throw, taking 4d6 Cold damage on a failed save or half on a success. The blizzard moves with you.
+
+**Bonestorm** (Level 5, Necromancy, Action, Self (10-foot Emanation)): You are engulfed in a whirlwind of bone shards. Each creature within 10 feet of you must make a DEX saving throw, taking 6d10 Necrotic damage on a failed save or half on a success. You regain HP equal to the total Necrotic damage dealt.
 
 ---
 

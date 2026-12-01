@@ -13,6 +13,8 @@ interface Props {
   hasShield: boolean
   hasCape: boolean
   hasCowl: boolean
+  featureChoices?: Record<string, string>
+  feats?: string[]
   onChangeArmor: (id: string) => void
   onChangeWeapon: (id: string) => void
   onChangeShield: (v: boolean) => void
@@ -40,7 +42,7 @@ function ArmorCard({ armor, selected, className: cls, onClick }: {
         {armorACFormula(armor, cls)}
       </div>
       <div className={`text-xs font-body mt-1 ${selected ? 'text-gold/50' : 'text-gray-600'}`}>
-        {armor.category === 'clothing' ? 'Clothing' : armor.category === 'light' ? 'Light Armor' : 'Medium Armor'}
+        {armor.category === 'clothing' ? 'Clothing' : armor.category === 'light' ? 'Light Armor' : armor.category === 'medium' ? 'Medium Armor' : 'Heavy Armor'}
       </div>
       <div className={`text-xs font-body mt-1 leading-relaxed ${selected ? 'text-gold/40' : 'text-gray-700'}`}>
         {armor.description}
@@ -104,10 +106,11 @@ function WeaponCard({ weapon, selected, onClick }: {
 export default function StepEquipment({
   className: cls, scores,
   armorType, weapon, hasShield, hasCape, hasCowl,
+  featureChoices, feats,
   onChangeArmor, onChangeWeapon, onChangeShield, onChangeCape, onChangeCowl,
 }: Props) {
-  const availableArmors = getAvailableArmors(cls)
-  const availableWeapons = getAvailableWeapons(cls)
+  const availableArmors = getAvailableArmors(cls, featureChoices, feats)
+  const availableWeapons = getAvailableWeapons(cls, featureChoices, feats)
   const shieldAllowed = canUseShield(cls)
 
   const selectedArmor = ARMORS.find(a => a.id === armorType)

@@ -107,8 +107,10 @@ export default function StepClassFeatures({
   const chosenCantrips = spellsKnown.filter(id => cantrips.some(s => s.id === id))
   const chosenLevelSpells = spellsKnown.filter(id => levelSpells.some(s => s.id === id))
 
-  const maxCantrips = startingSpellCounts?.cantrips ?? 0
-  const maxSpells = startingSpellCounts?.spells ?? 0
+  const thaumaturgeBonus = className === 'Cleric' && featureChoices['Cleric:Divine Order'] === 'Thaumaturge'
+  const magicianBonus = className === 'Druid' && featureChoices['Druid:Primal Order'] === 'Magician'
+  const maxCantrips = (startingSpellCounts?.cantrips ?? 0) + (thaumaturgeBonus ? 1 : 0) + (magicianBonus ? 1 : 0)
+  const maxSpells = (startingSpellCounts?.spells ?? 0) + (thaumaturgeBonus ? 1 : 0)
 
   function toggleSpell(id: string, isCant: boolean) {
     const isChosen = spellsKnown.includes(id)

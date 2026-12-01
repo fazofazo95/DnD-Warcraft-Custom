@@ -6,6 +6,7 @@ import type { AbilityScores, CharacterDraft } from '../types/character'
 import { calculateAC, initialSlotsFromCreation } from '../data/equipment'
 import {
   FIGHTING_STYLE_LEVEL, WEAPON_MASTERY_STARTING, CLASS_LEVEL_FEATURES,
+  getFeatSkillGrant,
 } from '../data/levelFeatures'
 import type { LevelFeatureDef } from '../data/levelFeatures'
 import StepName from '../components/steps/StepName'
@@ -84,7 +85,9 @@ function canAdvance(step: number, draft: CharacterDraft): boolean {
     }
     case 6: {
       const classData = CLASSES.find(c => c.name === draft.class)
-      return draft.chosenSkills.length === (classData?.numSkillChoices ?? 2)
+      const classSkillCount = classData?.numSkillChoices ?? 2
+      const { choiceCount } = getFeatSkillGrant([draft.feat, draft.feat2].filter(Boolean))
+      return draft.chosenSkills.length === classSkillCount + choiceCount
     }
     case 7: return draft.armorType !== '' && draft.weapon !== ''
     default: return true
@@ -128,7 +131,8 @@ export default function CharacterCreate() {
 
     const conMod = Math.floor((finalScores.con - 10) / 2)
     const hp = (classData?.hitDie ?? 8) + conMod
-    const allSkills = [...new Set([...draft.backgroundSkills, ...draft.chosenSkills])]
+    const { fixed: fixedFeatSkills } = getFeatSkillGrant([draft.feat, draft.feat2].filter(Boolean))
+    const allSkills = [...new Set([...draft.backgroundSkills, ...draft.chosenSkills, ...fixedFeatSkills])]
     const ac = calculateAC(draft.armorType, draft.hasShield, finalScores, draft.class)
     const equipmentSlots = initialSlotsFromCreation(draft.armorType, draft.weapon, draft.hasShield)
 
@@ -323,6 +327,8 @@ export default function CharacterCreate() {
             selectedClass={draft.class}
             backgroundSkills={draft.backgroundSkills}
             chosenSkills={draft.chosenSkills}
+            feat={draft.feat}
+            feat2={draft.feat2}
             onChange={chosenSkills => updateDraft({ chosenSkills })}
           />
         )}
@@ -339,6 +345,8 @@ export default function CharacterCreate() {
               hasShield={draft.hasShield}
               hasCape={draft.hasCape}
               hasCowl={draft.hasCowl}
+              featureChoices={draft.featureChoices}
+              feats={[draft.feat, draft.feat2].filter(Boolean)}
               onChangeArmor={armorType => updateDraft({ armorType })}
               onChangeWeapon={weapon => updateDraft({ weapon })}
               onChangeShield={hasShield => updateDraft({ hasShield })}

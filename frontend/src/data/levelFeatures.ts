@@ -110,6 +110,77 @@ export const ASI_LEVELS: Record<string, number[]> = {
 
 // ── Subclasses ────────────────────────────────────────────────────────────────
 
+// Subclass-specific features shown in character view, keyed by class → subclass → Paladin class level
+// Features listed at "level 1/2" for a subclass chosen at level 3 are displayed under the subclass pick level
+export const SUBCLASS_LEVEL_FEATURES: Record<string, Record<string, Record<number, LevelFeatureDef[]>>> = {
+  Paladin: {
+    'Oath of the Ebon Blade': {
+      3: [
+        {
+          name: 'Death Coil',
+          description: 'Replaces Lay on Hands. Your creature type becomes Undead. Pool of d8s = 1 + CHA modifier (min 1). Bonus Action: target within 60 ft makes CON save; expend up to CHA modifier dice (min 1). Failed save = Necrotic damage equal to roll; success = half. If target is Undead, may restore HP equal to roll instead. Pool recharges on Long Rest.',
+        },
+        {
+          name: 'Runic Smite',
+          description: 'Replaces Divine Smite. Rune Strike is always prepared and can be cast once per Long Rest without a spell slot.',
+        },
+        {
+          name: 'Runeforging',
+          description: 'On Long Rest, inscribe a rune on a melee weapon. Blood: gain THP = CHA mod + Paladin level, restored on each kill. Frost: ignore Resistance to Cold damage; +1d4 Cold on Light-property extra attack. Unholy: ignore Resistance to Necrotic; Heavy weapons deal bonus Necrotic = CHA mod on first hit each turn.',
+          isChoice: true,
+        },
+        {
+          name: 'Runic Power',
+          description: 'After casting Rune Strike, expend Channel Divinity. Blood: regain HP = Necrotic dealt. Frost: 10-ft burst deals 2d6 Cold to target and nearby enemies. Unholy: curse target — subtracts 1d6 from its next saving throw.',
+        },
+      ],
+      5: [
+        {
+          name: 'Faithful Steed (Death Knight)',
+          description: 'Your summoned steed can be Undead, dealing Necrotic with Otherworldly Slam. It gains Ghostly Stride (1/Long Rest Bonus Action): move through creatures/objects; take 1d10 Force damage if inside an object at end of turn.',
+        },
+      ],
+      7: [
+        {
+          name: 'Aura of Deathly Endurance',
+          description: 'You and your allies have Resistance to Cold, Necrotic, and Psychic damage while in your Aura of Protection.',
+        },
+      ],
+      11: [
+        {
+          name: 'Runic Strikes',
+          description: 'Replaces Radiant Strikes. When you hit with a melee weapon or Unarmed Strike, deal an extra 1d8 Necrotic damage.',
+        },
+      ],
+      14: [
+        {
+          name: 'Improved Death Coil',
+          description: 'Replaces Restoring Touch. When you deal damage with Death Coil, the target takes extra Necrotic damage equal to your CHA modifier (min 1) regardless of save. If the target is Undead and you restore HP, it regains additional HP equal to your Paladin level.',
+        },
+      ],
+      15: [
+        {
+          name: 'Runic Mastery',
+          description: '1/Long Rest. Blood: Reaction — reduce damage to a nearby creature by Paladin level, losing that many HP yourself. Frost: replace one attack with a 30-ft Cone of 8d6 Cold (DEX save). Unholy: cast Summon Undead without Concentration (1 min); Undead gets THP = Paladin level + CHA mod, deals bonus Necrotic = half Paladin level on first hit each turn.',
+        },
+      ],
+      20: [
+        {
+          name: 'Aspect of the Horsemen',
+          description: 'Bonus Action, 10 min, 1/Long Rest (or expend a level 5 slot). Generate Runic Power: restore a Runic Mastery use by expending a level 4 slot. Runeforging: choose any rune effect for Runic Power/Mastery, not just your inscribed rune.',
+        },
+      ],
+    },
+  },
+}
+
+// Features that are replaced by subclass features and should be hidden when that subclass is active
+export const SUBCLASS_REPLACED_FEATURES: Record<string, Record<string, string[]>> = {
+  Paladin: {
+    'Oath of the Ebon Blade': ['Divine Smite', 'Radiant Strikes', 'Restoring Touch'],
+  },
+}
+
 // Class level at which a character chooses their subclass
 export const SUBCLASS_LEVEL: Record<string, number> = {
   Barbarian: 3, Bard: 3, Cleric: 3, Druid: 3, Fighter: 3,
@@ -546,8 +617,13 @@ export const CLASS_SPELLCASTING_STYLE: Record<string, SpellcastingStyle> = {
   Barbarian: 'none', Fighter: 'none', Monk: 'none', Rogue: 'none',
 }
 
-export function getSpellLimit(cls: string, classLevel: number, abilityMod: number): { cantrips: number; spells: number } {
-  const cantrips = CANTRIPS_KNOWN[cls]?.[Math.min(classLevel, 20) - 1] ?? 0
+export function getSpellLimit(
+  cls: string,
+  classLevel: number,
+  abilityMod: number,
+  featureChoices?: Record<string, string>,
+): { cantrips: number; spells: number } {
+  let cantrips = CANTRIPS_KNOWN[cls]?.[Math.min(classLevel, 20) - 1] ?? 0
   const style = CLASS_SPELLCASTING_STYLE[cls]
   let spells = 0
   if (style === 'known') {
@@ -561,7 +637,47 @@ export function getSpellLimit(cls: string, classLevel: number, abilityMod: numbe
   } else if (style === 'wizard') {
     spells = 6 + 2 * (classLevel - 1)
   }
+  if (featureChoices?.['Cleric:Divine Order'] === 'Thaumaturge') {
+    cantrips += 1
+    spells += 1
+  }
+  if (featureChoices?.['Druid:Primal Order'] === 'Magician') {
+    cantrips += 1
+  }
   return { cantrips, spells }
+}
+
+// ── Feat Skill Proficiencies ──────────────────────────────────────────────────
+
+export interface FeatSkillGrant {
+  fixed: string[]       // skills always granted (no choice needed)
+  choiceCount: number   // how many free-pick additional skill slots
+  choiceFrom?: string[] // if set, picks must come from this list; else any skill
+}
+
+export const FEAT_SKILLS: Record<string, FeatSkillGrant> = {
+  'Skilled':                    { fixed: [],                              choiceCount: 3 },
+  'Skill Expert':               { fixed: [],                              choiceCount: 1 },
+  'Harper Agent':               { fixed: ['Insight'],                     choiceCount: 1, choiceFrom: ['Arcana', 'History', 'Stealth'] },
+  'Lords Alliance Agent':       { fixed: ['History', 'Persuasion'],       choiceCount: 0 },
+  'Emerald Enclave Fledgling':  { fixed: ['Nature', 'Survival'],          choiceCount: 0 },
+  'Zhentarim Ruffian':          { fixed: ['Intimidation'],                choiceCount: 1, choiceFrom: ['Athletics', 'Stealth'] },
+  'Purple Dragon Rook':         { fixed: ['Athletics', 'Persuasion'],     choiceCount: 0 },
+  'Small and Nimble':           { fixed: [],                              choiceCount: 1, choiceFrom: ['Acrobatics', 'Athletics'] },
+}
+
+export function getFeatSkillGrant(feats: string[]): { fixed: string[]; choiceCount: number } {
+  const fixed: string[] = []
+  let choiceCount = 0
+  for (const feat of feats) {
+    const grant = FEAT_SKILLS[feat]
+    if (!grant) continue
+    for (const s of grant.fixed) {
+      if (!fixed.includes(s)) fixed.push(s)
+    }
+    choiceCount += grant.choiceCount
+  }
+  return { fixed, choiceCount }
 }
 
 // Max spell level a character can access across all their class levels
