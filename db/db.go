@@ -14,6 +14,7 @@ func Init(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	migrateCharacters(database)
+	migrateAll(database)
 	if err := SeedFeats(database); err != nil {
 		return nil, err
 	}
@@ -21,6 +22,15 @@ func Init(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return database, nil
+}
+
+func migrateAll(database *sql.DB) {
+	// Campaign migrations
+	database.Exec(`ALTER TABLE campaigns ADD COLUMN creator_id TEXT NOT NULL DEFAULT ''`) //nolint
+
+	// Character migrations
+	database.Exec(`ALTER TABLE characters ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`)           //nolint
+	database.Exec(`ALTER TABLE characters ADD COLUMN level_up_granted INTEGER NOT NULL DEFAULT 0`) //nolint
 }
 
 func migrateCharacters(database *sql.DB) {
@@ -49,6 +59,8 @@ func migrateCharacters(database *sql.DB) {
 		`ALTER TABLE characters ADD COLUMN class_levels TEXT NOT NULL DEFAULT '{}'`,
 		`ALTER TABLE characters ADD COLUMN spells_known TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE characters ADD COLUMN character_features TEXT NOT NULL DEFAULT '{}'`,
+		`ALTER TABLE characters ADD COLUMN inventory TEXT NOT NULL DEFAULT '[]'`,
+		`ALTER TABLE characters ADD COLUMN gold INTEGER NOT NULL DEFAULT 0`,
 	}
 	for _, sql := range cols {
 		database.Exec(sql) //nolint — duplicate-column errors are expected and harmless
@@ -126,7 +138,10 @@ func createTables(database *sql.DB) error {
 			campaign_id TEXT NOT NULL DEFAULT '',
 			class_levels TEXT NOT NULL DEFAULT '{}',
 			spells_known TEXT NOT NULL DEFAULT '[]',
-			character_features TEXT NOT NULL DEFAULT '{}'
+			character_features TEXT NOT NULL DEFAULT '{}',
+			inventory TEXT NOT NULL DEFAULT '[]',
+			gold INTEGER NOT NULL DEFAULT 0,
+			user_id TEXT NOT NULL DEFAULT ''
 		);
 		CREATE TABLE IF NOT EXISTS campaigns (
 			id TEXT PRIMARY KEY,
@@ -134,6 +149,7 @@ func createTables(database *sql.DB) error {
 			starting_level INTEGER NOT NULL DEFAULT 1,
 			summary TEXT NOT NULL DEFAULT '',
 			image_path TEXT NOT NULL DEFAULT '',
+			creator_id TEXT NOT NULL DEFAULT '',
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);
 		CREATE TABLE IF NOT EXISTS campaign_files (
@@ -150,6 +166,30 @@ func createTables(database *sql.DB) error {
 			campaign_id TEXT NOT NULL,
 			type TEXT NOT NULL,
 			value TEXT NOT NULL,
+			FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+		);
+		CREATE TABLE IF NOT EXISTS users (
+			id           TEXT PRIMARY KEY,
+			username     TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL,
+			role         TEXT NOT NULL DEFAULT 'player',
+			created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS campaign_members (
+			campaign_id TEXT NOT NULL,
+			user_id     TEXT NOT NULL,
+			username    TEXT NOT NULL,
+			joined_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (campaign_id, user_id),
+			FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+		);
+		CREATE TABLE IF NOT EXISTS campaign_join_requests (
+			id          TEXT PRIMARY KEY,
+			campaign_id TEXT NOT NULL,
+			user_id     TEXT NOT NULL,
+			username    TEXT NOT NULL,
+			status      TEXT NOT NULL DEFAULT 'pending',
+			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 		)
 	`)

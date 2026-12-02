@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import MagicInitiateSpellPicker from '../MagicInitiateSpellPicker'
+import { FEAT_SPELL_GRANTS, FEAT_SKILLS } from '../../data/levelFeatures'
 
 interface FeatData {
   id: string
@@ -23,10 +25,17 @@ interface Props {
   backgroundSkills: string[]
   backgroundStory: string
   bannedFeats?: string[]
+  existingSpells?: string[]
+  featGrantedSpells?: string[]
+  featGrantedFreeSpells?: string[]
+  feat2GrantedSpells?: string[]
+  feat2GrantedFreeSpells?: string[]
   onChangeFeat: (feat: string) => void
   onChangeFeat2: (feat2: string) => void
   onChangeSkills: (skills: string[]) => void
   onChangeStory: (story: string) => void
+  onChangeFeatSpells?: (spells: string[], freeSpells: string[]) => void
+  onChangeFeat2Spells?: (spells: string[], freeSpells: string[]) => void
 }
 
 function FeatPicker({
@@ -119,7 +128,11 @@ function FeatPicker({
 export default function StepBackground({
   species, feat, feat2, backgroundSkills, backgroundStory,
   bannedFeats = [],
+  existingSpells = [],
+  featGrantedSpells = [], featGrantedFreeSpells = [],
+  feat2GrantedSpells = [], feat2GrantedFreeSpells = [],
   onChangeFeat, onChangeFeat2, onChangeSkills, onChangeStory,
+  onChangeFeatSpells, onChangeFeat2Spells,
 }: Props) {
   const [feats, setFeats] = useState<FeatData[]>([])
   const [loading, setLoading] = useState(true)
@@ -162,18 +175,38 @@ export default function StepBackground({
         feats={feats}
         loading={loading}
         disabledName={feat2}
-        onChange={onChangeFeat}
+        onChange={f => { onChangeFeat(f); onChangeFeatSpells?.([], []) }}
       />
+      {FEAT_SPELL_GRANTS[feat] && onChangeFeatSpells && (
+        <MagicInitiateSpellPicker
+          featName={feat}
+          existingSpells={[...existingSpells, ...featGrantedSpells, ...feat2GrantedSpells]}
+          selected={featGrantedSpells}
+          freeSelected={featGrantedFreeSpells}
+          onChange={onChangeFeatSpells}
+        />
+      )}
 
       {isHuman && (
-        <FeatPicker
-          label="Origin Feat 2 (Versatile)"
-          selected={feat2}
-          feats={feats}
-          loading={loading}
-          disabledName={feat}
-          onChange={onChangeFeat2}
-        />
+        <>
+          <FeatPicker
+            label="Origin Feat 2 (Versatile)"
+            selected={feat2}
+            feats={feats}
+            loading={loading}
+            disabledName={feat}
+            onChange={f => { onChangeFeat2(f); onChangeFeat2Spells?.([], []) }}
+          />
+          {FEAT_SPELL_GRANTS[feat2] && onChangeFeat2Spells && (
+            <MagicInitiateSpellPicker
+              featName={feat2}
+              existingSpells={[...existingSpells, ...featGrantedSpells, ...feat2GrantedSpells]}
+              selected={feat2GrantedSpells}
+              freeSelected={feat2GrantedFreeSpells}
+              onChange={onChangeFeat2Spells}
+            />
+          )}
+        </>
       )}
 
       {/* Background Skills */}
@@ -182,6 +215,26 @@ export default function StepBackground({
         <p className="text-gray-500 font-body text-sm mb-3">
           Choose <span className="text-gold">2</span> skills ({backgroundSkills.length}/2 chosen).
         </p>
+        {(() => {
+          const warnings: string[] = []
+          for (const f of [feat, feat2].filter(Boolean)) {
+            const grant = FEAT_SKILLS[f]
+            if (!grant || grant.fixed.length === 0) continue
+            const dupes = grant.fixed.filter(s => backgroundSkills.includes(s))
+            if (dupes.length > 0) {
+              warnings.push(`${f} grants ${dupes.join(', ')} — overlap with your background skills. The feat grant is wasted on ${dupes.length > 1 ? 'these' : 'this'}.`)
+            }
+          }
+          return warnings.length > 0 ? (
+            <div className="mb-3 bg-amber-900/30 border border-amber-500/50 rounded px-4 py-2.5 space-y-1">
+              {warnings.map(w => (
+                <p key={w} className="text-amber-300 font-body text-xs leading-relaxed">
+                  <span className="font-display text-amber-400">Warning</span> — {w}
+                </p>
+              ))}
+            </div>
+          ) : null
+        })()}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {ALL_SKILLS.map(skill => {
             const chosen = backgroundSkills.includes(skill)

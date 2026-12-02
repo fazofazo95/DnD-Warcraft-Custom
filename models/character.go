@@ -1,12 +1,30 @@
 package models
 
+type InventoryItem struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	ItemType    string `json:"itemType"` // "weapon", "armor", "shield", "consumable", "misc"
+	RefID       string `json:"refId,omitempty"`
+	SlotKey     string `json:"slotKey,omitempty"`
+	Quantity    int    `json:"quantity"`
+	Description string `json:"description,omitempty"`
+}
+
+type CustomFeat struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
 type CharacterFeatures struct {
 	FightingStyles  map[string]string `json:"fightingStyles"`
 	Subclasses      map[string]string `json:"subclasses"`
 	Invocations     []string          `json:"invocations"`
 	WeaponMasteries []string          `json:"weaponMasteries"`
 	LevelFeats      []string          `json:"levelFeats"`
-	FeatureChoices  map[string]string `json:"featureChoices"`  // key = "Class:FeatureName"
+	FeatureChoices  map[string]string `json:"featureChoices"`
+	FreeSpells      []string          `json:"freeSpells"`
+	DMFeats         []string          `json:"dmFeats"`
+	CustomFeats     []CustomFeat      `json:"customFeats"`
 }
 
 type Character struct {
@@ -51,5 +69,10 @@ type Character struct {
 	ClassLevels              map[string]int    `json:"classLevels"`
 	SpellsKnown              []string          `json:"spellsKnown"`
 	CharacterFeatures        CharacterFeatures `json:"characterFeatures"`
+	Inventory                []InventoryItem   `json:"inventory"`
+	Gold                     int               `json:"gold"`
+	UserID                   string            `json:"userId,omitempty"`
 	CreatedAt                string            `json:"createdAt,omitempty"`
+	DMCanEdit                bool              `json:"dmCanEdit,omitempty"`
+	LevelUpGranted           bool              `json:"levelUpGranted"`
 }

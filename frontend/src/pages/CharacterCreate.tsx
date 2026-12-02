@@ -6,8 +6,9 @@ import type { AbilityScores, CharacterDraft } from '../types/character'
 import { calculateAC, initialSlotsFromCreation } from '../data/equipment'
 import {
   FIGHTING_STYLE_LEVEL, WEAPON_MASTERY_STARTING, CLASS_LEVEL_FEATURES,
-  getFeatSkillGrant,
+  getFeatSkillGrant, FEAT_SPELL_GRANTS,
 } from '../data/levelFeatures'
+import { getRaceGrants } from '../data/raceGrants'
 import type { LevelFeatureDef } from '../data/levelFeatures'
 import StepName from '../components/steps/StepName'
 import StepSpecies from '../components/steps/StepSpecies'
@@ -54,6 +55,10 @@ function emptyDraft(): CharacterDraft {
     spellsKnown: [],
     invocations: [],
     featureChoices: {},
+    featGrantedSpells: [],
+    featGrantedFreeSpells: [],
+    feat2GrantedSpells: [],
+    feat2GrantedFreeSpells: [],
   }
 }
 
@@ -77,7 +82,12 @@ function canAdvance(step: number, draft: CharacterDraft): boolean {
     case 4: {
       const featOk = draft.feat !== ''
       const feat2Ok = draft.species !== 'Human' || draft.feat2 !== ''
-      return featOk && feat2Ok && draft.backgroundSkills.length === 2
+      if (!featOk || !feat2Ok || draft.backgroundSkills.length !== 2) return false
+      const grant1 = FEAT_SPELL_GRANTS[draft.feat]
+      if (grant1 && draft.featGrantedSpells.length < grant1.cantrips + grant1.levelOneSpells) return false
+      const grant2 = draft.feat2 ? FEAT_SPELL_GRANTS[draft.feat2] : null
+      if (grant2 && draft.feat2GrantedSpells.length < grant2.cantrips + grant2.levelOneSpells) return false
+      return true
     }
     case 5: {
       const spent = pointsSpent(draft.baseScores)
@@ -87,7 +97,8 @@ function canAdvance(step: number, draft: CharacterDraft): boolean {
       const classData = CLASSES.find(c => c.name === draft.class)
       const classSkillCount = classData?.numSkillChoices ?? 2
       const { choiceCount } = getFeatSkillGrant([draft.feat, draft.feat2].filter(Boolean))
-      return draft.chosenSkills.length === classSkillCount + choiceCount
+      const raceGrant = getRaceGrants(draft.species, draft.lineage)
+      return draft.chosenSkills.length === classSkillCount + choiceCount + (raceGrant.skillChoiceCount ?? 0)
     }
     case 7: return draft.armorType !== '' && draft.weapon !== ''
     default: return true
@@ -104,6 +115,18 @@ export default function CharacterCreate() {
   const [campaignName, setCampaignName] = useState('')
   const [bannedFeats, setBannedFeats] = useState<string[]>([])
   const [bannedRaces, setBannedRaces] = useState<string[]>([])
+  const [spellNameToId, setSpellNameToId] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    fetch('/api/spells')
+      .then(r => r.json())
+      .then((spells: { id: string; name: string }[]) => {
+        const map: Record<string, string> = {}
+        for (const s of spells) map[s.name] = s.id
+        setSpellNameToId(map)
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!campaignId) return
@@ -132,7 +155,8 @@ export default function CharacterCreate() {
     const conMod = Math.floor((finalScores.con - 10) / 2)
     const hp = (classData?.hitDie ?? 8) + conMod
     const { fixed: fixedFeatSkills } = getFeatSkillGrant([draft.feat, draft.feat2].filter(Boolean))
-    const allSkills = [...new Set([...draft.backgroundSkills, ...draft.chosenSkills, ...fixedFeatSkills])]
+    const raceGrant = getRaceGrants(draft.species, draft.lineage)
+    const allSkills = [...new Set([...draft.backgroundSkills, ...draft.chosenSkills, ...fixedFeatSkills, ...(raceGrant.skills ?? [])])]
     const ac = calculateAC(draft.armorType, draft.hasShield, finalScores, draft.class)
     const equipmentSlots = initialSlotsFromCreation(draft.armorType, draft.weapon, draft.hasShield)
 
@@ -175,7 +199,11 @@ export default function CharacterCreate() {
       backgroundStory: draft.backgroundStory,
       campaignId,
       classLevels: { [draft.class]: 1 },
-      spellsKnown: draft.spellsKnown,
+      spellsKnown: (() => {
+        const raceSpellsAtCreation = (raceGrant.spells ?? []).filter(s => s.atLevel === 1)
+        const raceSpellIds = raceSpellsAtCreation.map(s => spellNameToId[s.spellName]).filter(Boolean)
+        return [...draft.spellsKnown, ...draft.featGrantedSpells, ...draft.feat2GrantedSpells, ...raceSpellIds]
+      })(),
       characterFeatures: {
         fightingStyles: draft.fightingStyle ? { [draft.class]: draft.fightingStyle } : {},
         subclasses: {},
@@ -183,6 +211,11 @@ export default function CharacterCreate() {
         weaponMasteries: draft.weaponMasteries,
         levelFeats: [],
         featureChoices: draft.featureChoices,
+        freeSpells: (() => {
+          const raceSpellsAtCreation = (raceGrant.spells ?? []).filter(s => s.atLevel === 1 && s.freeCast)
+          const raceFreeIds = raceSpellsAtCreation.map(s => spellNameToId[s.spellName]).filter(Boolean)
+          return [...draft.featGrantedFreeSpells, ...draft.feat2GrantedFreeSpells, ...raceFreeIds]
+        })(),
       },
     }
 
@@ -306,10 +339,17 @@ export default function CharacterCreate() {
             backgroundSkills={draft.backgroundSkills}
             backgroundStory={draft.backgroundStory}
             bannedFeats={bannedFeats}
-            onChangeFeat={feat => updateDraft({ feat })}
-            onChangeFeat2={feat2 => updateDraft({ feat2 })}
+            existingSpells={draft.spellsKnown}
+            featGrantedSpells={draft.featGrantedSpells}
+            featGrantedFreeSpells={draft.featGrantedFreeSpells}
+            feat2GrantedSpells={draft.feat2GrantedSpells}
+            feat2GrantedFreeSpells={draft.feat2GrantedFreeSpells}
+            onChangeFeat={feat => updateDraft({ feat, featGrantedSpells: [], featGrantedFreeSpells: [] })}
+            onChangeFeat2={feat2 => updateDraft({ feat2, feat2GrantedSpells: [], feat2GrantedFreeSpells: [] })}
             onChangeSkills={backgroundSkills => updateDraft({ backgroundSkills })}
             onChangeStory={backgroundStory => updateDraft({ backgroundStory })}
+            onChangeFeatSpells={(featGrantedSpells, featGrantedFreeSpells) => updateDraft({ featGrantedSpells, featGrantedFreeSpells })}
+            onChangeFeat2Spells={(feat2GrantedSpells, feat2GrantedFreeSpells) => updateDraft({ feat2GrantedSpells, feat2GrantedFreeSpells })}
           />
         )}
         {step === 5 && (
@@ -322,16 +362,21 @@ export default function CharacterCreate() {
             }
           />
         )}
-        {step === 6 && (
-          <StepSkills
-            selectedClass={draft.class}
-            backgroundSkills={draft.backgroundSkills}
-            chosenSkills={draft.chosenSkills}
-            feat={draft.feat}
-            feat2={draft.feat2}
-            onChange={chosenSkills => updateDraft({ chosenSkills })}
-          />
-        )}
+        {step === 6 && (() => {
+          const rg = getRaceGrants(draft.species, draft.lineage)
+          return (
+            <StepSkills
+              selectedClass={draft.class}
+              backgroundSkills={draft.backgroundSkills}
+              chosenSkills={draft.chosenSkills}
+              feat={draft.feat}
+              feat2={draft.feat2}
+              raceGrantedSkills={rg.skills ?? []}
+              raceSkillChoiceCount={rg.skillChoiceCount ?? 0}
+              onChange={chosenSkills => updateDraft({ chosenSkills })}
+            />
+          )
+        })()}
         {step === 7 && (() => {
           const finalScores: AbilityScores = { ...draft.baseScores }
           if (draft.abilityBonusPlus2) finalScores[draft.abilityBonusPlus2 as keyof AbilityScores] += 2

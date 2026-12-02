@@ -181,6 +181,41 @@ export const SUBCLASS_REPLACED_FEATURES: Record<string, Record<string, string[]>
   },
 }
 
+// ── Feat Spell Grants ─────────────────────────────────────────────────────────
+
+export interface FeatSpellGrant {
+  listChoiceRequired: boolean
+  listChoices?: string[]   // class names the player picks from (for Magic Initiate etc.)
+  fixedList?: string       // if no choice needed, the class list to use
+  cantrips: number
+  levelOneSpells: number
+  freeCast: boolean        // whether the level-1 spell(s) have a free cast per Long Rest
+}
+
+export const FEAT_SPELL_GRANTS: Record<string, FeatSpellGrant> = {
+  'Magic Initiate': {
+    listChoiceRequired: true,
+    listChoices: ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard'],
+    cantrips: 2,
+    levelOneSpells: 1,
+    freeCast: true,
+  },
+  'Artificer Initiate': {
+    listChoiceRequired: false,
+    fixedList: 'Artificer',
+    cantrips: 2,
+    levelOneSpells: 1,
+    freeCast: true,
+  },
+  'Strixhaven Initiate': {
+    listChoiceRequired: false,
+    fixedList: 'Wizard',
+    cantrips: 2,
+    levelOneSpells: 1,
+    freeCast: true,
+  },
+}
+
 // Class level at which a character chooses their subclass
 export const SUBCLASS_LEVEL: Record<string, number> = {
   Barbarian: 3, Bard: 3, Cleric: 3, Druid: 3, Fighter: 3,
@@ -655,15 +690,33 @@ export interface FeatSkillGrant {
   choiceFrom?: string[] // if set, picks must come from this list; else any skill
 }
 
+const ALL_SKILL_NAMES = [
+  'Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception',
+  'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine',
+  'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion',
+  'Sleight of Hand', 'Stealth', 'Survival',
+]
+
 export const FEAT_SKILLS: Record<string, FeatSkillGrant> = {
-  'Skilled':                    { fixed: [],                              choiceCount: 3 },
-  'Skill Expert':               { fixed: [],                              choiceCount: 1 },
-  'Harper Agent':               { fixed: ['Insight'],                     choiceCount: 1, choiceFrom: ['Arcana', 'History', 'Stealth'] },
-  'Lords Alliance Agent':       { fixed: ['History', 'Persuasion'],       choiceCount: 0 },
-  'Emerald Enclave Fledgling':  { fixed: ['Nature', 'Survival'],          choiceCount: 0 },
-  'Zhentarim Ruffian':          { fixed: ['Intimidation'],                choiceCount: 1, choiceFrom: ['Athletics', 'Stealth'] },
-  'Purple Dragon Rook':         { fixed: ['Athletics', 'Persuasion'],     choiceCount: 0 },
-  'Small and Nimble':           { fixed: [],                              choiceCount: 1, choiceFrom: ['Acrobatics', 'Athletics'] },
+  // Origin feats
+  'Skilled':                    { fixed: [],                                    choiceCount: 3 },
+  'Skill Expert':               { fixed: [],                                    choiceCount: 1 },
+  'Harper Agent':               { fixed: ['Insight'],                           choiceCount: 1, choiceFrom: ['Arcana', 'History', 'Stealth'] },
+  'Lords Alliance Agent':       { fixed: ['History', 'Persuasion'],             choiceCount: 0 },
+  'Emerald Enclave Fledgling':  { fixed: ['Nature', 'Survival'],                choiceCount: 0 },
+  'Zhentarim Ruffian':          { fixed: ['Intimidation'],                      choiceCount: 1, choiceFrom: ['Athletics', 'Stealth'] },
+  'Purple Dragon Rook':         { fixed: ['Athletics', 'Persuasion'],           choiceCount: 0 },
+  'Cult of the Dragon Initiate':{ fixed: ['Arcana', 'Deception'],               choiceCount: 0 },
+  'Tyro of the Gauntlet':       { fixed: ['Religion', 'Medicine'],              choiceCount: 0 },
+  'Vampire Hunter':             { fixed: ['Religion'],                          choiceCount: 0 },
+  // Species feats
+  'Squat Nimbleness':           { fixed: [],                                    choiceCount: 1, choiceFrom: ['Acrobatics', 'Athletics'] },
+  // General feats
+  'Outlands Envoy':             { fixed: ['Arcana', 'History'],                 choiceCount: 0 },
+  // Dragonmark feats
+  'Mark of Detection':          { fixed: ['Perception', 'Insight'],             choiceCount: 0 },
+  // Epic Boons
+  'Boon of Skill':              { fixed: ALL_SKILL_NAMES,                       choiceCount: 0 },
 }
 
 export function getFeatSkillGrant(feats: string[]): { fixed: string[]; choiceCount: number } {

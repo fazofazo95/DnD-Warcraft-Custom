@@ -1,3 +1,17 @@
+export interface CampaignMember {
+  userId: string
+  username: string
+  joinedAt?: string
+}
+
+export interface CampaignJoinRequest {
+  id: string
+  userId: string
+  username: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt?: string
+}
+
 export interface Campaign {
   id: string
   name: string
@@ -8,6 +22,12 @@ export interface Campaign {
   bannedRaces: string[]
   files: CampaignFile[]
   createdAt?: string
+  creatorId: string
+  members: CampaignMember[]
+  joinRequests?: CampaignJoinRequest[]
+  isMember: boolean
+  isCreator: boolean
+  hasRequested: boolean
 }
 
 export interface CampaignFile {

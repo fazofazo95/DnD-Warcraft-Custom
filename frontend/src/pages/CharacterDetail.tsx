@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import type { Character } from '../types/character'
+import type { Character, InventoryItem } from '../types/character'
+import DMEditPanel from '../components/DMEditPanel'
 import { ABILITY_NAMES, ABILITY_LABELS, modifier, modNum } from '../types/character'
+import { useAuth } from '../contexts/AuthContext'
 import { CLASSES } from '../data/classes'
 import { ALL_SKILLS, SAVING_THROW_INFO } from '../data/skills'
 import {
   emptySlots, initialSlotsFromCreation, getItemForSlot, getOptionsForSlot,
-  itemStatLine, calculateACFromSlots, acBreakdownLines, SLOT_LABELS, ARMORS,
-  getArmorProfLabel, getWeaponProfLabel, canUseShield,
-  type EquipmentSlots, type SlotKey, type AnyItem, type BreakdownLine,
+  itemStatLine, calculateACFromSlots, acBreakdownLines, SLOT_LABELS, ARMORS, WEAPONS,
+  getArmorProfLabel, getWeaponProfLabel, canUseShield, isTwoHandedWeapon,
+  WEAPON_TAG_DESCRIPTIONS,
+  type EquipmentSlots, type SlotKey, type AnyItem, type BreakdownLine, type WeaponTag, type WeaponOption,
 } from '../data/equipment'
 import {
   formatClassLevels, FIGHTING_STYLES, MASTERY_WEAPONS,
@@ -160,7 +163,7 @@ type SpellEntry = {
   description: string; castingTime: string; range: string; duration: string; concentration: boolean
 }
 
-function SpellTooltip({ spell }: { spell: SpellEntry }) {
+function SpellTooltip({ spell, isFree }: { spell: SpellEntry; isFree?: boolean }) {
   const { open, ref, handlers } = useTooltip()
   return (
     <div ref={ref} {...handlers} className="relative">
@@ -170,6 +173,9 @@ function SpellTooltip({ spell }: { spell: SpellEntry }) {
           {spell.level === 0 ? 'Cantrip' : `${SPELL_LEVEL_ORDINALS[spell.level - 1]} Level`} · {spell.school}
           {spell.concentration && ' · Conc.'}
         </div>
+        {isFree && (
+          <div className="text-[10px] font-body text-green-400/80 mt-0.5">Free cast / Long Rest</div>
+        )}
       </div>
       {open && (
         <div className="absolute bottom-full left-0 mb-2 z-50 w-72">
@@ -231,9 +237,39 @@ function resolveChoiceValue(
 
 // ── Slot card ─────────────────────────────────────────────────────────────────
 
-function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, onEdit, onSelect, onClear }: {
+const TAG_COLORS_DETAIL: Record<WeaponTag, string> = {
+  'Two-Handed': 'bg-red-900/30 text-red-300 border-red-700/40',
+  'Versatile':  'bg-teal-900/30 text-teal-300 border-teal-700/40',
+  'Finesse':    'bg-purple-900/30 text-purple-300 border-purple-700/40',
+  'Light':      'bg-sky-900/30 text-sky-300 border-sky-700/40',
+  'Heavy':      'bg-orange-900/30 text-orange-300 border-orange-700/40',
+  'Thrown':     'bg-yellow-900/30 text-yellow-300 border-yellow-700/40',
+  'Loading':    'bg-gray-800 text-gray-400 border-gray-600/40',
+  'Reach':      'bg-indigo-900/30 text-indigo-300 border-indigo-700/40',
+  'Ammunition': 'bg-gray-800 text-gray-400 border-gray-600/40',
+}
+
+function WeaponTagBadge({ tag }: { tag: WeaponTag }) {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="relative inline-block" onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}>
+      <span className={`inline-block px-1 py-0.5 rounded border text-[9px] font-display cursor-default ${TAG_COLORS_DETAIL[tag]}`}>
+        {tag}
+      </span>
+      {show && (
+        <span className="absolute bottom-full left-0 mb-1 z-50 w-48 bg-dark-bg border border-gold/30 rounded px-2 py-1.5 text-xs font-body text-gray-300 leading-relaxed shadow-xl pointer-events-none">
+          <span className="font-display text-gold block mb-0.5">{tag}</span>
+          {WEAPON_TAG_DESCRIPTIONS[tag]}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, feats, editing, onEdit, onSelect, onClear }: {
   slotKey: SlotKey
   itemId: string
+  meleeItemId?: string
   className: string
   featureChoices?: Record<string, string>
   feats?: string[]
@@ -243,8 +279,20 @@ function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, 
   onClear: () => void
 }) {
   const item = getItemForSlot(slotKey, itemId)
-  const options = getOptionsForSlot(slotKey, className, featureChoices, feats)
+  let options = getOptionsForSlot(slotKey, className, featureChoices, feats)
+
+  // Block shield if a two-handed weapon is in the melee slot
+  if (slotKey === 'offhand' && meleeItemId) {
+    const meleeWeapon = WEAPONS.find(w => w.id === meleeItemId)
+    if (meleeWeapon && isTwoHandedWeapon(meleeWeapon)) {
+      options = []
+    }
+  }
+
   const hasOptions = options.length > 0
+  const shieldBlockedByTwoHanded = slotKey === 'offhand' && meleeItemId
+    ? (() => { const w = WEAPONS.find(x => x.id === meleeItemId); return w ? isTwoHandedWeapon(w) : false })()
+    : false
 
   return (
     <div className={`border rounded bg-dark-card transition-colors ${editing ? 'border-gold/60' : 'border-dark-border'}`}>
@@ -256,22 +304,39 @@ function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, 
           </button>
         )}
       </div>
-      {editing ? (
+      {shieldBlockedByTwoHanded && !editing ? (
+        <div className="px-3 py-2.5">
+          <div className="text-xs font-body text-gray-600 italic">Cannot equip shield with a Two-Handed weapon.</div>
+        </div>
+      ) : editing ? (
         <div className="p-2 space-y-1">
-          <button onClick={onClear} className="w-full text-left px-2 py-1.5 rounded text-xs font-body text-gray-500 hover:bg-dark-surface hover:text-white transition-colors">
-            — Empty —
+          <button onClick={onClear} className="w-full text-left px-2 py-1.5 rounded text-xs font-body text-gray-500 hover:bg-dark-surface hover:text-amber-300 transition-colors">
+            Unequip → Inventory
           </button>
-          {options.map(opt => (
-            <button key={opt.id} onClick={() => onSelect(opt.id)} className="w-full text-left px-2 py-1.5 rounded text-xs font-body text-gray-300 hover:bg-dark-surface hover:text-white transition-colors">
-              <span className="font-medium">{opt.name}</span>
-              <span className="text-gray-500 ml-2">{itemStatLine(slotKey, opt)}</span>
-            </button>
-          ))}
+          {options.map(opt => {
+            const weaponOpt = (slotKey === 'melee' || slotKey === 'ranged') ? (opt as WeaponOption) : null
+            return (
+              <button key={opt.id} onClick={() => onSelect(opt.id)} className="w-full text-left px-2 py-1.5 rounded text-xs font-body text-gray-300 hover:bg-dark-surface hover:text-white transition-colors">
+                <span className="font-medium">{opt.name}</span>
+                <span className="text-gray-500 ml-2">{itemStatLine(slotKey, opt)}</span>
+                {weaponOpt && weaponOpt.tags.length > 0 && (
+                  <span className="ml-2 inline-flex flex-wrap gap-0.5" onClick={e => e.stopPropagation()}>
+                    {weaponOpt.tags.map(tag => <WeaponTagBadge key={tag} tag={tag} />)}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       ) : item ? (
         <div className="px-3 py-2.5">
           <div className="text-sm font-display text-white">{item.name}</div>
           <div className="text-xs font-body text-gold mt-0.5">{itemStatLine(slotKey, item)}</div>
+          {(slotKey === 'melee' || slotKey === 'ranged') && 'tags' in item && (item as WeaponOption).tags.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {(item as WeaponOption).tags.map(tag => <WeaponTagBadge key={tag} tag={tag} />)}
+            </div>
+          )}
           {'description' in item && (
             <div className="text-xs font-body text-gray-500 mt-1 leading-relaxed">
               {(item as AnyItem & { description: string }).description}
@@ -281,7 +346,7 @@ function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, 
       ) : (
         <div className="px-3 py-2.5">
           <div className="text-xs font-body text-gray-600 italic">
-            {hasOptions ? '— Empty —' : '— No items available —'}
+            {hasOptions ? '— Empty —' : shieldBlockedByTwoHanded ? 'Cannot equip shield with a Two-Handed weapon.' : '— No items available —'}
           </div>
         </div>
       )}
@@ -294,6 +359,7 @@ function SlotCard({ slotKey, itemId, className, featureChoices, feats, editing, 
 export default function CharacterDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [character, setCharacter] = useState<Character | null>(null)
   const [loading, setLoading] = useState(true)
   const [slots, setSlots] = useState<EquipmentSlots>(emptySlots())
@@ -307,6 +373,11 @@ export default function CharacterDetail() {
   }>>({})
   const [showLevelUpPopup, setShowLevelUpPopup] = useState(false)
   const [raceMap, setRaceMap] = useState<Record<string, { size: string; speed: number; darkvision?: number; description: string; faction: string; traits: { name: string; description: string }[]; lineages?: { name: string; description: string }[] }>>({})
+  const [inventory, setInventory] = useState<InventoryItem[]>([])
+  const [gold, setGold] = useState(0)
+  const [selectedInvId, setSelectedInvId] = useState<string | null>(null)
+  const [dmEditOpen, setDmEditOpen] = useState(false)
+  const [grantingLevel, setGrantingLevel] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -321,6 +392,8 @@ export default function CharacterDetail() {
       const data: Character = await charRes.json()
       setCharacter(data)
       setSlots(deriveSlots(data))
+      setInventory(data.inventory ?? [])
+      setGold(data.gold ?? 0)
       if (featsRes.ok) {
         const feats: { name: string; description: string }[] = await featsRes.json()
         const map: Record<string, string> = {}
@@ -361,16 +434,106 @@ export default function CharacterDetail() {
     return () => document.removeEventListener('mousedown', close)
   }, [showLevelUpPopup])
 
+  function genInvId(): string {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+  }
+
+  function slotItemToInventory(slotKey: SlotKey, itemId: string): InventoryItem | null {
+    if (!itemId) return null
+    if (slotKey === 'chest') {
+      const armor = ARMORS.find(a => a.id === itemId)
+      if (!armor) return null
+      return { id: genInvId(), name: armor.name, itemType: 'armor', refId: itemId, slotKey: 'chest', quantity: 1 }
+    }
+    if (slotKey === 'offhand' && itemId === 'shield') {
+      return { id: genInvId(), name: 'Shield', itemType: 'shield', refId: 'shield', slotKey: 'offhand', quantity: 1 }
+    }
+    if (slotKey === 'melee' || slotKey === 'ranged') {
+      const weapon = WEAPONS.find(w => w.id === itemId)
+      if (!weapon) return null
+      return { id: genInvId(), name: weapon.name, itemType: 'weapon', refId: itemId, slotKey, quantity: 1 }
+    }
+    return null
+  }
+
   function handleSelect(slotKey: SlotKey, itemId: string) {
-    setSlots(prev => ({ ...prev, [slotKey]: itemId }))
+    setSlots(prev => {
+      const next = { ...prev, [slotKey]: itemId }
+      if (slotKey === 'melee') {
+        const w = WEAPONS.find(x => x.id === itemId)
+        if (w && isTwoHandedWeapon(w) && prev.offhand) {
+          // Shield force-unequipped → move to inventory
+          const shieldInv = slotItemToInventory('offhand', prev.offhand)
+          if (shieldInv) setInventory(inv => [...inv, shieldInv])
+          next.offhand = ''
+        }
+      }
+      return next
+    })
     setEditingSlot(null)
     setDirty(true)
   }
 
-  function handleClear(slotKey: SlotKey) {
-    setSlots(prev => ({ ...prev, [slotKey]: '' }))
+  function handleUnequip(slotKey: SlotKey) {
+    setSlots(prev => {
+      const itemId = prev[slotKey]
+      if (itemId) {
+        const invItem = slotItemToInventory(slotKey, itemId)
+        if (invItem) setInventory(inv => [...inv, invItem])
+      }
+      return { ...prev, [slotKey]: '' }
+    })
     setEditingSlot(null)
     setDirty(true)
+  }
+
+  function handleEquipFromInventory(invItem: InventoryItem) {
+    if (!invItem.slotKey || !invItem.refId) return
+    const slotKey = invItem.slotKey as SlotKey
+    setSlots(prev => {
+      const newSlots = { ...prev, [slotKey]: invItem.refId! }
+      // If a two-handed weapon, also clear shield and send to inventory
+      if (invItem.itemType === 'weapon') {
+        const w = WEAPONS.find(x => x.id === invItem.refId)
+        if (w && isTwoHandedWeapon(w) && prev.offhand) {
+          const shieldInv = slotItemToInventory('offhand', prev.offhand)
+          if (shieldInv) setInventory(inv => inv
+            .filter(i => i.id !== invItem.id)
+            .concat(shieldInv)
+          )
+          newSlots.offhand = ''
+          return newSlots
+        }
+      }
+      // Move old slot item to inventory (in the same setState batch via functional update)
+      const oldItemId = prev[slotKey]
+      if (oldItemId) {
+        const displaced = slotItemToInventory(slotKey, oldItemId)
+        setInventory(inv => inv.filter(i => i.id !== invItem.id).concat(displaced ? [displaced] : []))
+      } else {
+        setInventory(inv => inv.filter(i => i.id !== invItem.id))
+      }
+      return newSlots
+    })
+    setSelectedInvId(null)
+    setDirty(true)
+  }
+
+  async function toggleGrantLevelUp() {
+    if (!character) return
+    setGrantingLevel(true)
+    try {
+      const next = !character.levelUpGranted
+      await fetch(`/api/characters/${id}/grant-levelup`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ granted: next }),
+      })
+      setCharacter(prev => prev ? { ...prev, levelUpGranted: next } : prev)
+    } finally {
+      setGrantingLevel(false)
+    }
   }
 
   async function saveEquipment() {
@@ -382,9 +545,10 @@ export default function CharacterDetail() {
       await fetch(`/api/characters/${id}/equipment`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ equipmentSlots: slots, ac }),
+        credentials: 'include',
+        body: JSON.stringify({ equipmentSlots: slots, ac, inventory, gold }),
       })
-      setCharacter(prev => prev ? { ...prev, ac, equipmentSlots: slots } : prev)
+      setCharacter(prev => prev ? { ...prev, ac, equipmentSlots: slots, inventory, gold } : prev)
       setDirty(false)
     } finally {
       setSaving(false)
@@ -419,6 +583,8 @@ export default function CharacterDetail() {
     return mod + (proficient ? character!.proficiencyBonus : 0)
   }
 
+  const canEdit = !!character.dmCanEdit || user?.id === character.userId
+
   const profSet = new Set(character.skillProficiencies ?? [])
   const chestArmor = ARMORS.find(a => a.id === slots.chest)
   const armorName = chestArmor ? chestArmor.name : 'Unarmored'
@@ -441,7 +607,28 @@ export default function CharacterDetail() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="relative" data-levelup-popup>
+            {character.dmCanEdit && (
+              <>
+                <button
+                  onClick={toggleGrantLevelUp}
+                  disabled={grantingLevel}
+                  className={`px-4 py-2 rounded font-display text-sm transition-colors disabled:opacity-50 ${
+                    character.levelUpGranted
+                      ? 'bg-green-900/40 border border-green-600/50 text-green-400 hover:bg-green-900/60'
+                      : 'bg-dark-card border border-dark-border text-gray-400 hover:border-gold/40 hover:text-gold'
+                  }`}
+                >
+                  {character.levelUpGranted ? '✓ Level Up Granted' : 'Grant Level Up'}
+                </button>
+                <button
+                  onClick={() => setDmEditOpen(true)}
+                  className="px-4 py-2 bg-dark-card border border-gold/40 text-gold rounded font-display text-sm hover:border-gold hover:bg-dark-surface transition-colors"
+                >
+                  ✏ Edit Mode
+                </button>
+              </>
+            )}
+            {canEdit && character.levelUpGranted && <div className="relative" data-levelup-popup>
               <button
                 onClick={() => setShowLevelUpPopup(p => !p)}
                 className="px-4 py-2 bg-gold/90 text-dark-bg rounded font-display text-sm hover:bg-gold transition-colors"
@@ -473,7 +660,7 @@ export default function CharacterDetail() {
                   </div>
                 </div>
               )}
-            </div>
+            </div>}
             <button onClick={() => navigate('/characters')} className="text-gray-400 hover:text-white font-body text-sm transition-colors">
               ← All Characters
             </button>
@@ -636,7 +823,7 @@ export default function CharacterDetail() {
           <div>
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest">Equipment</h2>
-              {dirty && (
+              {dirty && canEdit && (
                 <button
                   onClick={saveEquipment}
                   disabled={saving}
@@ -653,20 +840,117 @@ export default function CharacterDetail() {
                   key={slotKey}
                   slotKey={slotKey}
                   itemId={slots[slotKey]}
+                  meleeItemId={slots.melee}
                   className={character.class}
                   featureChoices={character.characterFeatures?.featureChoices ?? {}}
                   feats={[character.feat, character.feat2].filter(Boolean)}
-                  editing={editingSlot === slotKey}
-                  onEdit={() => setEditingSlot(editingSlot === slotKey ? null : slotKey)}
+                  editing={canEdit && editingSlot === slotKey}
+                  onEdit={() => canEdit && setEditingSlot(editingSlot === slotKey ? null : slotKey)}
                   onSelect={(itemId) => handleSelect(slotKey, itemId)}
-                  onClear={() => handleClear(slotKey)}
+                  onClear={() => handleUnequip(slotKey)}
                 />
               ))}
             </div>
 
-            {dirty && (
+            {dirty && canEdit && (
               <p className="text-xs text-gold/70 font-body mt-3">Unsaved changes — AC showing as {liveAC}</p>
             )}
+          </div>
+        </div>
+
+        {/* Inventory */}
+        <div>
+          <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Inventory</h2>
+          <div className="bg-dark-card border border-dark-border rounded divide-y divide-dark-border">
+            {inventory.length === 0 && (
+              <div className="px-4 py-3 text-xs font-body text-gray-600 italic">No items in inventory.</div>
+            )}
+            {inventory.map(item => {
+              const isSelected = selectedInvId === item.id
+              const isEquipable = !!item.slotKey && !!item.refId
+              const weaponData = item.itemType === 'weapon' && item.refId ? WEAPONS.find(w => w.id === item.refId) : null
+              const armorData = item.itemType === 'armor' && item.refId ? ARMORS.find(a => a.id === item.refId) : null
+              const typeColors: Record<string, string> = {
+                weapon:     'bg-crimson/20 text-crimson-light border-crimson/30',
+                armor:      'bg-amber-900/30 text-amber-300 border-amber-600/30',
+                shield:     'bg-sky-900/30 text-sky-300 border-sky-600/30',
+                consumable: 'bg-green-900/30 text-green-300 border-green-600/30',
+                misc:       'bg-gray-800 text-gray-400 border-gray-600/30',
+              }
+              return (
+                <div
+                  key={item.id}
+                  className={`px-4 py-2.5 cursor-pointer transition-colors ${isSelected ? 'bg-dark-surface' : 'hover:bg-dark-surface/50'}`}
+                  onClick={() => setSelectedInvId(isSelected ? null : item.id)}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-sm text-white">{item.name}</span>
+                        {item.quantity > 1 && (
+                          <span className="text-xs font-body text-gold/70 bg-gold/10 border border-gold/20 px-1.5 py-0.5 rounded">×{item.quantity}</span>
+                        )}
+                      </div>
+                      {weaponData && (
+                        <div className="text-xs font-body text-gray-400 mt-0.5">{weaponData.damage}</div>
+                      )}
+                      {armorData && (
+                        <div className="text-xs font-body text-gray-400 mt-0.5">{armorData.baseAC !== undefined ? (armorData.category === 'heavy' ? `AC ${armorData.baseAC} (no DEX)` : `AC ${armorData.baseAC} + DEX`) : ''}</div>
+                      )}
+                      {item.description && (
+                        <div className="text-xs font-body text-gray-500 mt-0.5 leading-relaxed">{item.description}</div>
+                      )}
+                      {weaponData && weaponData.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1" onClick={e => e.stopPropagation()}>
+                          {weaponData.tags.map(tag => <WeaponTagBadge key={tag} tag={tag} />)}
+                        </div>
+                      )}
+                    </div>
+                    <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border font-display ${typeColors[item.itemType] ?? typeColors.misc}`}>
+                      {item.itemType === 'weapon' ? 'Weapon' : item.itemType === 'armor' ? 'Armor' : item.itemType === 'shield' ? 'Shield' : item.itemType === 'consumable' ? 'Consumable' : 'Misc'}
+                    </span>
+                  </div>
+                  {isSelected && isEquipable && canEdit && (
+                    <div className="mt-2" onClick={e => e.stopPropagation()}>
+                      <button
+                        onClick={() => handleEquipFromInventory(item)}
+                        className="px-3 py-1 bg-gold/90 text-dark-bg rounded font-display text-xs hover:bg-gold transition-colors"
+                      >
+                        Equip{slots[item.slotKey!] ? ' (swap)' : ''}
+                      </button>
+                      {slots[item.slotKey!] && (() => {
+                        const cur = getItemForSlot(item.slotKey! as SlotKey, slots[item.slotKey!])
+                        return cur ? <span className="ml-2 text-xs font-body text-gray-500">replaces {cur.name}</span> : null
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Gold */}
+          <div className="mt-3 flex items-center justify-between bg-dark-card border border-dark-border rounded px-4 py-2.5">
+            <span className="text-gray-400 font-display text-xs uppercase tracking-widest">Gold</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                value={gold}
+                readOnly={!canEdit}
+                onChange={e => {
+                  if (!canEdit) return
+                  setGold(Math.max(0, parseInt(e.target.value) || 0))
+                  setDirty(true)
+                }}
+                className={`w-20 bg-dark-bg border rounded px-2 py-1 text-gold font-display text-sm text-right transition-colors ${
+                  canEdit
+                    ? 'border-dark-border focus:outline-none focus:border-gold/60'
+                    : 'border-transparent cursor-default select-none'
+                }`}
+              />
+              <span className="text-gold font-display text-sm">◆</span>
+            </div>
           </div>
         </div>
 
@@ -888,6 +1172,21 @@ export default function CharacterDetail() {
           )
         })()}
 
+        {/* DM-granted feats */}
+        {((character.characterFeatures.dmFeats?.length ?? 0) > 0 || (character.characterFeatures.customFeats?.length ?? 0) > 0) && (
+          <div>
+            <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">DM Grants</h2>
+            <div className="flex flex-wrap gap-2">
+              {(character.characterFeatures.dmFeats ?? []).map(f => (
+                <FeatTooltip key={f} name={f} description={featDescriptions[f] ?? ''} />
+              ))}
+              {(character.characterFeatures.customFeats ?? []).map((cf, i) => (
+                <FeatTooltip key={i} name={cf.name} description={cf.description} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Spell Slots */}
         {(() => {
           const classLevels = character.classLevels ?? { [character.class]: character.level }
@@ -937,13 +1236,13 @@ export default function CharacterDetail() {
 
         {/* Spells Known — grouped by level */}
         {character.spellsKnown && character.spellsKnown.length > 0 && (() => {
-          // Group by spell level
-          const groups: Record<number, SpellEntry[]> = {}
+          const freeSet = new Set(character.characterFeatures?.freeSpells ?? [])
+          const groups: Record<number, { sid: string; spell: SpellEntry }[]> = {}
           for (const sid of character.spellsKnown) {
             const sp = spellMap[sid]
             if (!sp) continue
             if (!groups[sp.level]) groups[sp.level] = []
-            groups[sp.level].push(sp)
+            groups[sp.level].push({ sid, spell: sp })
           }
           const levels = Object.keys(groups).map(Number).sort((a, b) => a - b)
           if (levels.length === 0) return null
@@ -959,8 +1258,12 @@ export default function CharacterDetail() {
                       {lv === 0 ? 'Cantrips' : `${SPELL_LEVEL_ORDINALS[lv - 1]} Level`}
                     </h3>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                      {groups[lv].map(sp => (
-                        <SpellTooltip key={sp.name} spell={sp} />
+                      {groups[lv].map(({ sid, spell: sp }) => (
+                        <SpellTooltip
+                          key={sp.name}
+                          spell={sp}
+                          isFree={freeSet.has(sid)}
+                        />
                       ))}
                     </div>
                   </div>
@@ -970,6 +1273,20 @@ export default function CharacterDetail() {
           )
         })()}
       </div>
+
+      {dmEditOpen && character && (
+        <DMEditPanel
+          character={character}
+          spellMap={spellMap}
+          featDescriptions={featDescriptions}
+          onClose={() => setDmEditOpen(false)}
+          onSaved={updated => {
+            setCharacter(updated)
+            setInventory(updated.inventory ?? [])
+            setGold(updated.gold ?? 0)
+          }}
+        />
+      )}
     </div>
   )
 }

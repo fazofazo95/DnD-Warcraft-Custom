@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import type { Campaign, CampaignFile } from '../types/campaign'
+import type { Campaign, CampaignFile, CampaignJoinRequest } from '../types/campaign'
 import type { Character } from '../types/character'
+import { useAuth } from '../contexts/AuthContext'
 
-type Tab = 'characters' | 'files' | 'restrictions'
+type Tab = 'characters' | 'files' | 'restrictions' | 'notifications'
+
+interface SSEEvent {
+  type: 'join_request' | 'join_approved' | 'join_rejected'
+  payload: { id?: string; userId: string; username?: string }
+}
 
 interface FeatData { id: string; name: string; category: string }
 interface RaceInfo { name: string }
@@ -11,6 +17,7 @@ interface RaceInfo { name: string }
 export default function CampaignDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { user } = useAuth()
 
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [characters, setCharacters] = useState<Character[]>([])
@@ -38,8 +45,8 @@ export default function CampaignDetail() {
   useEffect(() => {
     if (!id) return
     Promise.all([
-      fetch(`/api/campaigns/${id}`).then(r => r.json()),
-      fetch(`/api/campaigns/${id}/characters`).then(r => r.json()),
+      fetch(`/api/campaigns/${id}`, { credentials: 'include' }).then(r => r.json()),
+      fetch(`/api/campaigns/${id}/characters`, { credentials: 'include' }).then(r => r.json()),
     ]).then(([camp, chars]) => {
       setCampaign(camp)
       setBannedFeats(camp.bannedFeats ?? [])
@@ -52,12 +59,77 @@ export default function CampaignDetail() {
     fetch('/api/races').then(r => r.json()).then((data: RaceInfo[]) => setRaces(data ?? []))
   }, [id])
 
+  // Live SSE subscription for join request events
+  useEffect(() => {
+    if (!id) return
+    const es = new EventSource(`/api/campaigns/${id}/events`)
+    es.addEventListener('campaign', (e: MessageEvent) => {
+      const event: SSEEvent = JSON.parse(e.data)
+      setCampaign(prev => {
+        if (!prev) return prev
+        if (event.type === 'join_request') {
+          const newReq: CampaignJoinRequest = {
+            id: event.payload.id ?? crypto.randomUUID(),
+            userId: event.payload.userId,
+            username: event.payload.username ?? '',
+            status: 'pending',
+          }
+          return { ...prev, joinRequests: [newReq, ...(prev.joinRequests ?? [])] }
+        }
+        if (event.type === 'join_approved') {
+          return {
+            ...prev,
+            joinRequests: (prev.joinRequests ?? []).map(r =>
+              r.userId === event.payload.userId ? { ...r, status: 'approved' as const } : r
+            ),
+            members: prev.members.some(m => m.userId === event.payload.userId)
+              ? prev.members
+              : [...prev.members, { userId: event.payload.userId, username: event.payload.username ?? '' }],
+            isMember: prev.isMember || event.payload.userId === user?.id,
+          }
+        }
+        if (event.type === 'join_rejected') {
+          return {
+            ...prev,
+            joinRequests: (prev.joinRequests ?? []).map(r =>
+              r.userId === event.payload.userId ? { ...r, status: 'rejected' as const } : r
+            ),
+          }
+        }
+        return prev
+      })
+    })
+    return () => es.close()
+  }, [id, user?.id])
+
+  async function handleApproveJoin(userId: string) {
+    await fetch(`/api/campaigns/${id}/approve/${userId}`, { method: 'POST', credentials: 'include' })
+    setCampaign(c => {
+      if (!c) return c
+      const req = c.joinRequests?.find(r => r.userId === userId)
+      const username = req?.username ?? ''
+      return {
+        ...c,
+        joinRequests: (c.joinRequests ?? []).map(r => r.userId === userId ? { ...r, status: 'approved' as const } : r),
+        members: [...c.members, { userId, username }],
+      }
+    })
+  }
+
+  async function handleRejectJoin(userId: string) {
+    await fetch(`/api/campaigns/${id}/reject/${userId}`, { method: 'POST', credentials: 'include' })
+    setCampaign(c => c ? {
+      ...c,
+      joinRequests: (c.joinRequests ?? []).map(r => r.userId === userId ? { ...r, status: 'rejected' as const } : r),
+    } : c)
+  }
+
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file || !campaign) return
     const form = new FormData()
     form.append('image', file)
-    const res = await fetch(`/api/campaigns/${id}/image`, { method: 'POST', body: form })
+    const res = await fetch(`/api/campaigns/${id}/image`, { method: 'POST', credentials: 'include', body: form })
     if (res.ok) {
       const data = await res.json()
       setCampaign(c => c ? { ...c, imagePath: data.imagePath } : c)
@@ -71,7 +143,7 @@ export default function CampaignDetail() {
     setUploading(true)
     const form = new FormData()
     form.append('file', file)
-    const res = await fetch(`/api/campaigns/${id}/files`, { method: 'POST', body: form })
+    const res = await fetch(`/api/campaigns/${id}/files`, { method: 'POST', credentials: 'include', body: form })
     if (res.ok) {
       const newFile: CampaignFile = await res.json()
       setCampaign(c => c ? { ...c, files: [newFile, ...(c.files ?? [])] } : c)
@@ -83,7 +155,7 @@ export default function CampaignDetail() {
   }
 
   async function handleDeleteFile(fileId: string) {
-    await fetch(`/api/campaigns/${id}/files/${fileId}`, { method: 'DELETE' })
+    await fetch(`/api/campaigns/${id}/files/${fileId}`, { method: 'DELETE', credentials: 'include' })
     setCampaign(c => c ? { ...c, files: c.files.filter(f => f.id !== fileId) } : c)
   }
 
@@ -91,6 +163,7 @@ export default function CampaignDetail() {
     setSavingRestrictions(true)
     await fetch(`/api/campaigns/${id}/restrictions`, {
       method: 'PUT',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bannedFeats, bannedRaces }),
     })
@@ -103,7 +176,7 @@ export default function CampaignDetail() {
   async function handleDeleteCampaign() {
     if (!window.confirm(`Delete campaign "${campaign?.name}"? This cannot be undone.`)) return
     setDeleting(true)
-    await fetch(`/api/campaigns/${id}`, { method: 'DELETE' })
+    await fetch(`/api/campaigns/${id}`, { method: 'DELETE', credentials: 'include' })
     navigate('/campaigns')
   }
 
@@ -189,6 +262,23 @@ export default function CampaignDetail() {
             {t}
           </button>
         ))}
+        {(campaign.isCreator || user?.role === 'admin') && (
+          <button
+            onClick={() => setTab('notifications')}
+            className={`px-4 py-2.5 font-display text-sm transition-colors border-b-2 -mb-px flex items-center gap-1.5 ${
+              tab === 'notifications'
+                ? 'border-gold text-gold'
+                : 'border-transparent text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            Notifications
+            {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length > 0 && (
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gold text-dark-bg font-display text-[10px]">
+                {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Characters tab */}
@@ -364,6 +454,68 @@ export default function CampaignDetail() {
           >
             {restrictionsSaved ? 'Saved!' : savingRestrictions ? 'Saving…' : 'Save Restrictions'}
           </button>
+        </div>
+      )}
+
+      {/* Notifications tab — creator/admin only */}
+      {tab === 'notifications' && (campaign.isCreator || user?.role === 'admin') && (
+        <div className="space-y-4">
+          <p className="text-gray-500 font-body text-sm">
+            Players who have asked to join this campaign. Approve or reject their requests.
+          </p>
+
+          {(campaign.joinRequests ?? []).length === 0 && (
+            <div className="text-center py-12 text-gray-600 font-body">No join requests yet.</div>
+          )}
+
+          {(campaign.joinRequests ?? []).map(req => (
+            <div
+              key={req.id}
+              className={`flex items-center justify-between gap-4 rounded border px-4 py-3 ${
+                req.status === 'pending'
+                  ? 'border-gold/30 bg-gold/5'
+                  : req.status === 'approved'
+                    ? 'border-green-700/30 bg-green-900/10'
+                    : 'border-dark-border bg-dark-card opacity-60'
+              }`}
+            >
+              <div>
+                <span className="font-display text-sm text-white">{req.username}</span>
+                <span className="ml-2 text-xs font-body text-gray-500">
+                  {req.status === 'pending' ? 'has asked to join' : req.status === 'approved' ? 'has joined' : 'was rejected'}
+                </span>
+                {req.createdAt && (
+                  <span className="ml-2 text-xs text-gray-600 font-body">
+                    {new Date(req.createdAt).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+
+              {req.status === 'pending' && (
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    onClick={() => handleApproveJoin(req.userId)}
+                    className="px-3 py-1.5 bg-green-700/30 border border-green-600/40 text-green-400 font-display text-xs rounded hover:bg-green-700/50 transition-colors"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    onClick={() => handleRejectJoin(req.userId)}
+                    className="px-3 py-1.5 bg-red-900/20 border border-red-700/40 text-red-400 font-display text-xs rounded hover:bg-red-900/40 transition-colors"
+                  >
+                    Reject
+                  </button>
+                </div>
+              )}
+
+              {req.status === 'approved' && (
+                <span className="text-xs font-display text-green-400 shrink-0">Joined</span>
+              )}
+              {req.status === 'rejected' && (
+                <span className="text-xs font-display text-gray-500 shrink-0">Rejected</span>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

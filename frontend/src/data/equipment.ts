@@ -7,14 +7,33 @@ export interface ArmorOption {
   description: string
 }
 
+export type WeaponTag = 'Two-Handed' | 'Versatile' | 'Finesse' | 'Light' | 'Heavy' | 'Thrown' | 'Loading' | 'Reach' | 'Ammunition'
+
+export const WEAPON_TAG_DESCRIPTIONS: Record<WeaponTag, string> = {
+  'Two-Handed':  'Requires both hands to wield. Cannot be used with a shield.',
+  'Versatile':   'Can be wielded one-handed or two-handed (higher damage die). Compatible with a shield.',
+  'Finesse':     'You can use STR or DEX modifier for attack and damage rolls — your choice.',
+  'Light':       'Small and easy to handle. Usable for two-weapon fighting.',
+  'Heavy':       'Too large for Small creatures to handle effectively; they have disadvantage on attack rolls.',
+  'Thrown':      'Can be thrown to make a ranged attack. Uses the same modifier as melee (Finesse weapons may use DEX).',
+  'Loading':     'You can fire only once per Action, Bonus Action, or Reaction, regardless of extra attacks.',
+  'Reach':       'Extends your melee reach by 5 feet.',
+  'Ammunition':  'Requires ammo (arrows, bolts, bullets). You recover half your ammo after each battle.',
+}
+
 export interface WeaponOption {
   id: string
   name: string
   category: 'simple_melee' | 'simple_ranged' | 'martial_melee' | 'martial_ranged'
   damage: string
   properties: string
+  tags: WeaponTag[]
   ammoType?: string
   ammoCount?: number
+}
+
+export function isTwoHandedWeapon(w: WeaponOption): boolean {
+  return w.tags.includes('Two-Handed')
 }
 
 export const ARMORS: ArmorOption[] = [
@@ -118,36 +137,36 @@ export const ARMORS: ArmorOption[] = [
 
 export const WEAPONS: WeaponOption[] = [
   // Simple Melee
-  { id: 'dagger',       name: 'Dagger',        category: 'simple_melee',   damage: '1d4 Piercing',    properties: 'Finesse, Light, Thrown (20/60 ft)' },
-  { id: 'club',         name: 'Club',           category: 'simple_melee',   damage: '1d4 Bludgeoning', properties: 'Light' },
-  { id: 'handaxe',      name: 'Handaxe',        category: 'simple_melee',   damage: '1d6 Slashing',    properties: 'Light, Thrown (20/60 ft)' },
-  { id: 'light_hammer', name: 'Light Hammer',   category: 'simple_melee',   damage: '1d4 Bludgeoning', properties: 'Light, Thrown (20/60 ft)' },
-  { id: 'mace',         name: 'Mace',           category: 'simple_melee',   damage: '1d6 Bludgeoning', properties: '—' },
-  { id: 'quarterstaff', name: 'Quarterstaff',   category: 'simple_melee',   damage: '1d6 Bludgeoning', properties: 'Versatile (1d8)' },
-  { id: 'spear',        name: 'Spear',          category: 'simple_melee',   damage: '1d6 Piercing',    properties: 'Thrown (20/60 ft), Versatile (1d8)' },
-  { id: 'javelin',      name: 'Javelin',        category: 'simple_melee',   damage: '1d6 Piercing',    properties: 'Thrown (30/120 ft)' },
+  { id: 'dagger',       name: 'Dagger',        category: 'simple_melee',   damage: '1d4 Piercing',    properties: 'Finesse, Light, Thrown (20/60 ft)',          tags: ['Finesse', 'Light', 'Thrown'] },
+  { id: 'club',         name: 'Club',           category: 'simple_melee',   damage: '1d4 Bludgeoning', properties: 'Light',                                      tags: ['Light'] },
+  { id: 'handaxe',      name: 'Handaxe',        category: 'simple_melee',   damage: '1d6 Slashing',    properties: 'Light, Thrown (20/60 ft)',                    tags: ['Light', 'Thrown'] },
+  { id: 'light_hammer', name: 'Light Hammer',   category: 'simple_melee',   damage: '1d4 Bludgeoning', properties: 'Light, Thrown (20/60 ft)',                    tags: ['Light', 'Thrown'] },
+  { id: 'mace',         name: 'Mace',           category: 'simple_melee',   damage: '1d6 Bludgeoning', properties: '—',                                           tags: [] },
+  { id: 'quarterstaff', name: 'Quarterstaff',   category: 'simple_melee',   damage: '1d6 Bludgeoning', properties: 'Versatile (1d8)',                             tags: ['Versatile'] },
+  { id: 'spear',        name: 'Spear',          category: 'simple_melee',   damage: '1d6 Piercing',    properties: 'Thrown (20/60 ft), Versatile (1d8)',          tags: ['Thrown', 'Versatile'] },
+  { id: 'javelin',      name: 'Javelin',        category: 'simple_melee',   damage: '1d6 Piercing',    properties: 'Thrown (30/120 ft)',                          tags: ['Thrown'] },
   // Simple Ranged
-  { id: 'shortbow',       name: 'Shortbow',       category: 'simple_ranged', damage: '1d6 Piercing',    properties: 'Ammunition (80/320 ft), Two-Handed', ammoType: 'arrows', ammoCount: 150 },
-  { id: 'light_crossbow', name: 'Light Crossbow', category: 'simple_ranged', damage: '1d8 Piercing',    properties: 'Ammunition (80/320 ft), Loading, Two-Handed', ammoType: 'bolts', ammoCount: 150 },
-  { id: 'sling',          name: 'Sling',          category: 'simple_ranged', damage: '1d4 Bludgeoning', properties: 'Ammunition (30/120 ft)', ammoType: 'bullets', ammoCount: 150 },
+  { id: 'shortbow',       name: 'Shortbow',       category: 'simple_ranged', damage: '1d6 Piercing',    properties: 'Ammunition (80/320 ft), Two-Handed',          tags: ['Ammunition', 'Two-Handed'], ammoType: 'arrows', ammoCount: 150 },
+  { id: 'light_crossbow', name: 'Light Crossbow', category: 'simple_ranged', damage: '1d8 Piercing',    properties: 'Ammunition (80/320 ft), Loading, Two-Handed', tags: ['Ammunition', 'Loading', 'Two-Handed'], ammoType: 'bolts', ammoCount: 150 },
+  { id: 'sling',          name: 'Sling',          category: 'simple_ranged', damage: '1d4 Bludgeoning', properties: 'Ammunition (30/120 ft)',                      tags: ['Ammunition'], ammoType: 'bullets', ammoCount: 150 },
   // Martial Melee
-  { id: 'rapier',     name: 'Rapier',     category: 'martial_melee',   damage: '1d8 Piercing',    properties: 'Finesse' },
-  { id: 'shortsword', name: 'Shortsword', category: 'martial_melee',   damage: '1d6 Piercing',    properties: 'Finesse, Light' },
-  { id: 'longsword',  name: 'Longsword',  category: 'martial_melee',   damage: '1d8 Slashing',    properties: 'Versatile (1d10)' },
-  { id: 'scimitar',   name: 'Scimitar',   category: 'martial_melee',   damage: '1d6 Slashing',    properties: 'Finesse, Light' },
-  { id: 'battleaxe',  name: 'Battleaxe',  category: 'martial_melee',   damage: '1d8 Slashing',    properties: 'Versatile (1d10)' },
-  { id: 'warhammer',  name: 'Warhammer',  category: 'martial_melee',   damage: '1d8 Bludgeoning', properties: 'Versatile (1d10)' },
+  { id: 'rapier',     name: 'Rapier',     category: 'martial_melee',   damage: '1d8 Piercing',    properties: 'Finesse',                     tags: ['Finesse'] },
+  { id: 'shortsword', name: 'Shortsword', category: 'martial_melee',   damage: '1d6 Piercing',    properties: 'Finesse, Light',              tags: ['Finesse', 'Light'] },
+  { id: 'longsword',  name: 'Longsword',  category: 'martial_melee',   damage: '1d8 Slashing',    properties: 'Versatile (1d10)',            tags: ['Versatile'] },
+  { id: 'scimitar',   name: 'Scimitar',   category: 'martial_melee',   damage: '1d6 Slashing',    properties: 'Finesse, Light',              tags: ['Finesse', 'Light'] },
+  { id: 'battleaxe',  name: 'Battleaxe',  category: 'martial_melee',   damage: '1d8 Slashing',    properties: 'Versatile (1d10)',            tags: ['Versatile'] },
+  { id: 'warhammer',  name: 'Warhammer',  category: 'martial_melee',   damage: '1d8 Bludgeoning', properties: 'Versatile (1d10)',            tags: ['Versatile'] },
   // Martial Melee (heavy/two-handed)
-  { id: 'greatsword',  name: 'Greatsword',  category: 'martial_melee',  damage: '2d6 Slashing',    properties: 'Heavy, Two-Handed' },
-  { id: 'greataxe',   name: 'Greataxe',    category: 'martial_melee',  damage: '1d12 Slashing',   properties: 'Heavy, Two-Handed' },
-  { id: 'maul',       name: 'Maul',        category: 'martial_melee',  damage: '2d6 Bludgeoning', properties: 'Heavy, Two-Handed' },
-  { id: 'flail',      name: 'Flail',       category: 'martial_melee',  damage: '1d8 Bludgeoning', properties: '—' },
-  { id: 'halberd',    name: 'Halberd',     category: 'martial_melee',  damage: '1d10 Slashing',   properties: 'Heavy, Reach, Two-Handed' },
-  { id: 'pike',       name: 'Pike',        category: 'martial_melee',  damage: '1d10 Piercing',   properties: 'Heavy, Reach, Two-Handed' },
+  { id: 'greatsword', name: 'Greatsword', category: 'martial_melee',   damage: '2d6 Slashing',    properties: 'Heavy, Two-Handed',           tags: ['Heavy', 'Two-Handed'] },
+  { id: 'greataxe',   name: 'Greataxe',   category: 'martial_melee',   damage: '1d12 Slashing',   properties: 'Heavy, Two-Handed',           tags: ['Heavy', 'Two-Handed'] },
+  { id: 'maul',       name: 'Maul',       category: 'martial_melee',   damage: '2d6 Bludgeoning', properties: 'Heavy, Two-Handed',           tags: ['Heavy', 'Two-Handed'] },
+  { id: 'flail',      name: 'Flail',      category: 'martial_melee',   damage: '1d8 Bludgeoning', properties: '—',                           tags: [] },
+  { id: 'halberd',    name: 'Halberd',    category: 'martial_melee',   damage: '1d10 Slashing',   properties: 'Heavy, Reach, Two-Handed',    tags: ['Heavy', 'Reach', 'Two-Handed'] },
+  { id: 'pike',       name: 'Pike',       category: 'martial_melee',   damage: '1d10 Piercing',   properties: 'Heavy, Reach, Two-Handed',    tags: ['Heavy', 'Reach', 'Two-Handed'] },
   // Martial Ranged
-  { id: 'hand_crossbow',  name: 'Hand Crossbow',  category: 'martial_ranged', damage: '1d6 Piercing',  properties: 'Ammunition (30/120 ft), Light, Loading',         ammoType: 'bolts',  ammoCount: 150 },
-  { id: 'longbow',        name: 'Longbow',        category: 'martial_ranged', damage: '1d8 Piercing',  properties: 'Ammunition (150/600 ft), Heavy, Two-Handed',      ammoType: 'arrows', ammoCount: 150 },
-  { id: 'heavy_crossbow', name: 'Heavy Crossbow', category: 'martial_ranged', damage: '1d10 Piercing', properties: 'Ammunition (100/400 ft), Heavy, Loading, Two-Handed', ammoType: 'bolts', ammoCount: 150 },
+  { id: 'hand_crossbow',  name: 'Hand Crossbow',  category: 'martial_ranged', damage: '1d6 Piercing',  properties: 'Ammunition (30/120 ft), Light, Loading',            tags: ['Ammunition', 'Light', 'Loading'], ammoType: 'bolts',  ammoCount: 150 },
+  { id: 'longbow',        name: 'Longbow',        category: 'martial_ranged', damage: '1d8 Piercing',  properties: 'Ammunition (150/600 ft), Heavy, Two-Handed',         tags: ['Ammunition', 'Heavy', 'Two-Handed'], ammoType: 'arrows', ammoCount: 150 },
+  { id: 'heavy_crossbow', name: 'Heavy Crossbow', category: 'martial_ranged', damage: '1d10 Piercing', properties: 'Ammunition (100/400 ft), Heavy, Loading, Two-Handed', tags: ['Ammunition', 'Heavy', 'Loading', 'Two-Handed'], ammoType: 'bolts', ammoCount: 150 },
 ]
 
 const ARMOR_PROF: Record<string, 'none' | 'light' | 'medium' | 'all'> = {
@@ -165,6 +184,10 @@ const WEAPON_PROF: Record<string, 'simple' | 'monk' | 'bard_rogue' | 'all'> = {
 
 const SHIELD_CLASSES = new Set(['Barbarian', 'Cleric', 'Druid', 'Fighter', 'Paladin', 'Ranger'])
 
+// Only these armors are available as starting gear during character creation.
+// Others (leather, hide, scale mail, breastplate, etc.) come from loot/shops.
+const STARTING_ARMOR_IDS = new Set(['robe', 'studded_leather', 'chain_shirt', 'chain_mail'])
+
 export function getAvailableArmors(
   className: string,
   featureChoices?: Record<string, string>,
@@ -176,10 +199,10 @@ export function getAvailableArmors(
   if (feats?.includes('Moderately Armored') && (prof === 'none' || prof === 'light')) prof = 'medium'
   if (feats?.includes('Lightly Armored') && prof === 'none') prof = 'light'
 
-  if (prof === 'none')   return ARMORS.filter(a => a.category === 'clothing')
-  if (prof === 'light')  return ARMORS.filter(a => a.category === 'clothing' || a.category === 'light')
-  if (prof === 'medium') return ARMORS.filter(a => a.category !== 'heavy')
-  return ARMORS
+  if (prof === 'none')   return ARMORS.filter(a => a.category === 'clothing' && STARTING_ARMOR_IDS.has(a.id))
+  if (prof === 'light')  return ARMORS.filter(a => (a.category === 'clothing' || a.category === 'light') && STARTING_ARMOR_IDS.has(a.id))
+  if (prof === 'medium') return ARMORS.filter(a => a.category !== 'heavy' && STARTING_ARMOR_IDS.has(a.id))
+  return ARMORS.filter(a => STARTING_ARMOR_IDS.has(a.id))
 }
 
 export function getAvailableWeapons(

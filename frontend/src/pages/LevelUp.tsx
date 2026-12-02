@@ -7,13 +7,15 @@ import {
   MASTERY_WEAPONS, WEAPON_MASTERY_STARTING, WEAPON_MASTERY_GAINS,
   ASI_LEVELS, SUBCLASS_LEVEL,
   CLASS_SPELLCASTING, CLASS_SPELLCASTING_ABILITY, WARLOCK_INVOCATIONS_KNOWN,
-  CLASS_LEVEL_FEATURES,
+  CLASS_LEVEL_FEATURES, FEAT_SPELL_GRANTS, FEAT_SKILLS,
   maxSpellLevel, getSpellLimit,
   proficiencyBonus as calcProfBonus,
   formatClassLevels,
 } from '../data/levelFeatures'
 import type { LevelFeatureDef } from '../data/levelFeatures'
+import MagicInitiateSpellPicker from '../components/MagicInitiateSpellPicker'
 import { ABILITY_NAMES, modifier } from '../types/character'
+import { getRaceSpellsAtLevel } from '../data/raceGrants'
 
 interface Spell {
   id: string
@@ -81,6 +83,9 @@ export default function LevelUp() {
   const [featChoice, setFeatChoice] = useState('')
   const [asiOrFeat, setAsiOrFeat] = useState<'asi' | 'feat'>('asi')
   const [featureChoiceSelections, setFeatureChoiceSelections] = useState<Record<string, string>>({})
+  const [featGrantedSpells, setFeatGrantedSpells] = useState<string[]>([])
+  const [featGrantedFreeSpells, setFeatGrantedFreeSpells] = useState<string[]>([])
+  const [featChosenSkills, setFeatChosenSkills] = useState<string[]>([])
 
   const [spellFilter, setSpellFilter] = useState('')
   const ebonBladeAutoApplied = useRef(false)
@@ -142,6 +147,15 @@ export default function LevelUp() {
 
   const currentStep = steps[currentStepIdx]
   const totalLevel = character.level + 1
+
+  // Race spell grants for this level (computed once character is loaded)
+  const spellNameToId: Record<string, string> = {}
+  for (const s of spells) spellNameToId[s.name] = s.id
+
+  const raceGrantsThisLevel = getRaceSpellsAtLevel(character.species, character.lineage, totalLevel)
+    .filter(g => !character.spellsKnown.includes(spellNameToId[g.spellName] ?? ''))
+  const raceSpellIdsThisLevel = raceGrantsThisLevel.map(g => spellNameToId[g.spellName]).filter(Boolean)
+  const raceFreeSpellIdsThisLevel = raceGrantsThisLevel.filter(g => g.freeCast).map(g => spellNameToId[g.spellName]).filter(Boolean)
   // For old characters whose classLevels may be empty, fall back to character.level for their primary class
   const currentClassLevel = character.classLevels?.[chosenClass] ?? (character.class === chosenClass ? character.level : 0)
   const newClassLevel = currentClassLevel + 1
@@ -255,6 +269,8 @@ export default function LevelUp() {
     setFeatChoice('')
     setAsiOrFeat('asi')
     setFeatureChoiceSelections({})
+    setFeatGrantedSpells([])
+    setFeatGrantedFreeSpells([])
     const newSteps = computeStepsForClass(cls, newLvl, newCls, currentSubclasses)
     setSteps(newSteps)
     setCurrentStepIdx(1)
@@ -292,7 +308,14 @@ export default function LevelUp() {
         return true
       }
       case 'asi': {
-        if (asiOrFeat === 'feat') return featChoice !== ''
+        if (asiOrFeat === 'feat') {
+          if (!featChoice) return false
+          const spellGrant = FEAT_SPELL_GRANTS[featChoice]
+          if (spellGrant && featGrantedSpells.length < spellGrant.cantrips + spellGrant.levelOneSpells) return false
+          const skillGrant = FEAT_SKILLS[featChoice]
+          if (skillGrant && skillGrant.choiceCount > 0 && featChosenSkills.length < skillGrant.choiceCount) return false
+          return true
+        }
         const total = Object.values(asiChoice).reduce((a, b) => a + b, 0)
         return total === 2
       }
@@ -313,8 +336,15 @@ export default function LevelUp() {
           subclass: chosenSubclass,
           weaponMasteries: chosenMasteries,
           invocations: steps.includes('invocations') ? chosenInvocations : null,
-          spellsAdded,
+          spellsAdded: [...spellsAdded, ...featGrantedSpells, ...raceSpellIdsThisLevel],
           spellsRemoved,
+          freeSpellsAdded: [...featGrantedFreeSpells, ...raceFreeSpellIdsThisLevel],
+          skillsAdded: (() => {
+            if (asiOrFeat !== 'feat' || !featChoice) return []
+            const grant = FEAT_SKILLS[featChoice]
+            if (!grant) return []
+            return [...grant.fixed, ...featChosenSkills]
+          })(),
           asi: asiOrFeat === 'asi' ? asiChoice : {},
           featChoice: asiOrFeat === 'feat' ? featChoice : '',
           featureChoices: featureChoiceSelections,
@@ -894,7 +924,12 @@ export default function LevelUp() {
                       return (
                         <button
                           key={feat.id}
-                          onClick={() => setFeatChoice(feat.name)}
+                          onClick={() => {
+                            setFeatChoice(feat.name)
+                            setFeatGrantedSpells([])
+                            setFeatGrantedFreeSpells([])
+                            setFeatChosenSkills([])
+                          }}
                           className={`text-left px-3 py-2.5 rounded border transition-colors ${
                             sel ? 'border-gold bg-gold/10 text-white'
                             : 'border-dark-border bg-dark-card text-gray-300 hover:border-gold/40'
@@ -907,6 +942,75 @@ export default function LevelUp() {
                       )
                     })}
                 </div>
+                {FEAT_SPELL_GRANTS[featChoice] && (
+                  <MagicInitiateSpellPicker
+                    featName={featChoice}
+                    existingSpells={[...(character?.spellsKnown ?? []), ...spellsAdded]}
+                    selected={featGrantedSpells}
+                    freeSelected={featGrantedFreeSpells}
+                    onChange={(spells, free) => { setFeatGrantedSpells(spells); setFeatGrantedFreeSpells(free) }}
+                  />
+                )}
+                {(() => {
+                  const grant = featChoice ? FEAT_SKILLS[featChoice] : null
+                  if (!grant) return null
+                  const fixedSkills = grant.fixed
+                  const existingProfs = character?.skillProficiencies ?? []
+                  const warnings = fixedSkills.filter(s => existingProfs.includes(s))
+                  const needsChoices = grant.choiceCount > 0
+                  const choicePool = grant.choiceFrom ?? ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival']
+                  return (
+                    <div className="mt-4 space-y-3">
+                      {warnings.length > 0 && (
+                        <div className="bg-amber-900/30 border border-amber-500/50 rounded px-4 py-2.5">
+                          <p className="text-amber-300 font-body text-xs leading-relaxed">
+                            <span className="font-display text-amber-400">Warning</span> — {featChoice} grants {warnings.join(', ')}, but you already have {warnings.length > 1 ? 'these proficiencies' : 'this proficiency'}. The grant is wasted.
+                          </p>
+                        </div>
+                      )}
+                      {fixedSkills.length > 0 && (
+                        <div className="bg-dark-card border border-gold/20 rounded px-4 py-2.5">
+                          <p className="text-gold/80 font-body text-xs">
+                            <span className="font-display">Feat Bonus</span> — Auto-grants: {fixedSkills.join(', ')}
+                          </p>
+                        </div>
+                      )}
+                      {needsChoices && (
+                        <div>
+                          <p className="text-gray-400 font-body text-xs mb-2">
+                            {featChoice} grants {grant.choiceCount} skill choice{grant.choiceCount > 1 ? 's' : ''} ({featChosenSkills.length}/{grant.choiceCount} chosen):
+                          </p>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                            {choicePool
+                              .filter(s => !existingProfs.includes(s) && !fixedSkills.includes(s))
+                              .map(skill => {
+                                const sel = featChosenSkills.includes(skill)
+                                const canAdd = !sel && featChosenSkills.length < grant.choiceCount
+                                return (
+                                  <button
+                                    key={skill}
+                                    onClick={() => {
+                                      if (sel) setFeatChosenSkills(featChosenSkills.filter(s => s !== skill))
+                                      else if (canAdd) setFeatChosenSkills([...featChosenSkills, skill])
+                                    }}
+                                    className={`px-3 py-2 rounded border text-xs font-body text-left transition-all ${
+                                      sel
+                                        ? 'border-gold bg-gold/10 text-gold cursor-pointer'
+                                        : canAdd
+                                          ? 'border-dark-border bg-dark-card text-gray-300 hover:border-gold/50 cursor-pointer'
+                                          : 'border-dark-border bg-dark-card text-gray-600 cursor-not-allowed opacity-50'
+                                    }`}
+                                  >
+                                    {skill}
+                                  </button>
+                                )
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
             )}
           </div>
@@ -969,6 +1073,17 @@ export default function LevelUp() {
                   <span className="text-gold font-display">
                     {asiOrFeat === 'feat' ? featChoice : Object.entries(asiChoice).map(([k, v]) => `${k.toUpperCase()} +${v}`).join(', ')}
                   </span>
+                </div>
+              )}
+              {raceGrantsThisLevel.length > 0 && (
+                <div className="pt-2 border-t border-dark-border">
+                  <div className="text-gray-400 text-sm mb-1">Race spells unlocked at level {totalLevel}</div>
+                  {raceGrantsThisLevel.map(g => (
+                    <div key={g.spellName} className="flex justify-between">
+                      <span className="text-gold font-display text-xs">{g.spellName}</span>
+                      <span className="text-gray-500 font-body text-xs">{g.freeCast ? 'once per long rest' : 'cantrip'}</span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

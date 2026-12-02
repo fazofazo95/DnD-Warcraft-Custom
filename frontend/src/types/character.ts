@@ -7,13 +7,31 @@ export interface AbilityScores {
   cha: number
 }
 
+export interface InventoryItem {
+  id: string
+  name: string
+  itemType: 'weapon' | 'armor' | 'shield' | 'consumable' | 'misc'
+  refId?: string      // references WEAPONS.id or ARMORS.id or 'shield'
+  slotKey?: 'melee' | 'offhand' | 'ranged' | 'chest'
+  quantity: number
+  description?: string
+}
+
+export interface CustomFeat {
+  name: string
+  description: string
+}
+
 export interface CharacterFeatures {
   fightingStyles: Record<string, string>
   subclasses: Record<string, string>
   invocations: string[]
   weaponMasteries: string[]
   levelFeats: string[]
-  featureChoices: Record<string, string>  // key = "Class:FeatureName", value = chosen option
+  featureChoices: Record<string, string>
+  freeSpells: string[]
+  dmFeats: string[]
+  customFeats: CustomFeat[]
 }
 
 export interface Character {
@@ -58,7 +76,12 @@ export interface Character {
   classLevels: Record<string, number>
   spellsKnown: string[]
   characterFeatures: CharacterFeatures
+  inventory: InventoryItem[]
+  gold: number
+  userId?: string
   createdAt?: string
+  dmCanEdit?: boolean
+  levelUpGranted: boolean
 }
 
 export interface CharacterDraft {
@@ -92,6 +115,11 @@ export interface CharacterDraft {
   spellsKnown: string[]
   invocations: string[]
   featureChoices: Record<string, string>
+  // Spells granted by feats (Magic Initiate etc.)
+  featGrantedSpells: string[]
+  featGrantedFreeSpells: string[]
+  feat2GrantedSpells: string[]
+  feat2GrantedFreeSpells: string[]
 }
 
 export const ABILITY_NAMES: (keyof AbilityScores)[] = ['str', 'dex', 'con', 'int', 'wis', 'cha']
