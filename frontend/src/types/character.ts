@@ -7,14 +7,31 @@ export interface AbilityScores {
   cha: number
 }
 
+export interface ExtraDamageEntry {
+  dice?: string
+  flat?: number
+  type: string
+  scaling?: string  // ability key: 'str'|'dex'|'con'|'int'|'wis'|'cha'
+}
+
+export interface CustomWeaponDef {
+  damageDice: string
+  damageType: string
+  category: 'simple_melee' | 'simple_ranged' | 'martial_melee' | 'martial_ranged'
+  tags: string[]
+  enchantBonus: number
+  extraDamage: ExtraDamageEntry[]
+}
+
 export interface InventoryItem {
   id: string
   name: string
   itemType: 'weapon' | 'armor' | 'shield' | 'consumable' | 'misc'
-  refId?: string      // references WEAPONS.id or ARMORS.id or 'shield'
+  refId?: string      // references WEAPONS.id or ARMORS.id or 'shield' or own id for custom weapons
   slotKey?: 'melee' | 'offhand' | 'ranged' | 'chest'
   quantity: number
   description?: string
+  customWeapon?: CustomWeaponDef
 }
 
 export interface CustomFeat {

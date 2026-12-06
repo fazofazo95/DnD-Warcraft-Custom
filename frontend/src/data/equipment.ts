@@ -1,3 +1,5 @@
+import type { InventoryItem } from '../types/character'
+
 export interface ArmorOption {
   id: string
   name: string
@@ -34,6 +36,19 @@ export interface WeaponOption {
 
 export function isTwoHandedWeapon(w: WeaponOption): boolean {
   return w.tags.includes('Two-Handed')
+}
+
+export function customWeaponToWeaponOption(item: InventoryItem): WeaponOption {
+  const def = item.customWeapon!
+  const enchStr = def.enchantBonus > 0 ? ` +${def.enchantBonus}` : ''
+  return {
+    id: item.id,
+    name: item.name + enchStr,
+    category: def.category,
+    damage: `${def.damageDice} ${def.damageType}`,
+    properties: def.tags.join(', ') || '—',
+    tags: def.tags as WeaponTag[],
+  }
 }
 
 export const ARMORS: ArmorOption[] = [
@@ -304,11 +319,19 @@ export function initialSlotsFromCreation(armorType: string, weaponId: string, ha
   return slots
 }
 
-export function getItemForSlot(slotKey: string, itemId: string): AnyItem | null {
+export function getItemForSlot(slotKey: string, itemId: string, inventory?: InventoryItem[]): AnyItem | null {
   if (!itemId) return null
   if (slotKey === 'chest') return ARMORS.find(a => a.id === itemId) ?? null
   if (slotKey === 'offhand' && itemId === 'shield') return SHIELD
-  if (slotKey === 'melee' || slotKey === 'ranged') return WEAPONS.find(w => w.id === itemId) ?? null
+  if (slotKey === 'melee' || slotKey === 'ranged') {
+    const std = WEAPONS.find(w => w.id === itemId)
+    if (std) return std
+    if (inventory) {
+      const inv = inventory.find(i => i.id === itemId && i.customWeapon)
+      if (inv) return customWeaponToWeaponOption(inv)
+    }
+    return null
+  }
   return null
 }
 
@@ -317,11 +340,19 @@ export function getOptionsForSlot(
   className: string,
   featureChoices?: Record<string, string>,
   feats?: string[],
+  inventory?: InventoryItem[],
 ): AnyItem[] {
   if (slotKey === 'chest') return getAvailableArmors(className, featureChoices, feats)
   if (slotKey === 'offhand') return canUseShield(className) ? [SHIELD] : []
-  if (slotKey === 'melee') return getAvailableWeapons(className, featureChoices, feats).filter(w => (w as WeaponOption).category.includes('melee'))
-  if (slotKey === 'ranged') return getAvailableWeapons(className, featureChoices, feats).filter(w => (w as WeaponOption).category.includes('ranged'))
+  if (slotKey === 'melee' || slotKey === 'ranged') {
+    const stdWeapons = getAvailableWeapons(className, featureChoices, feats)
+      .filter(w => slotKey === 'melee' ? w.category.includes('melee') : w.category.includes('ranged'))
+    if (!inventory) return stdWeapons
+    const customWeapons = inventory
+      .filter(i => i.customWeapon && (slotKey === 'melee' ? i.customWeapon.category.includes('melee') : i.customWeapon.category.includes('ranged')))
+      .map(i => customWeaponToWeaponOption(i))
+    return [...stdWeapons, ...customWeapons]
+  }
   return []
 }
 

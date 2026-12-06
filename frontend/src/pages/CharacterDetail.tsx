@@ -268,7 +268,7 @@ function WeaponTagBadge({ tag }: { tag: WeaponTag }) {
   )
 }
 
-function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, feats, editing, onEdit, onSelect, onClear }: {
+function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, feats, editing, onEdit, onSelect, onClear, inventory }: {
   slotKey: SlotKey
   itemId: string
   meleeItemId?: string
@@ -279,21 +279,25 @@ function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, fea
   onEdit: () => void
   onSelect: (id: string) => void
   onClear: () => void
+  inventory?: InventoryItem[]
 }) {
-  const item = getItemForSlot(slotKey, itemId)
-  let options = getOptionsForSlot(slotKey, className, featureChoices, feats)
+  const item = getItemForSlot(slotKey, itemId, inventory)
+  let options = getOptionsForSlot(slotKey, className, featureChoices, feats, inventory)
 
   // Block shield if a two-handed weapon is in the melee slot
   if (slotKey === 'offhand' && meleeItemId) {
-    const meleeWeapon = WEAPONS.find(w => w.id === meleeItemId)
-    if (meleeWeapon && isTwoHandedWeapon(meleeWeapon)) {
+    const meleeWeapon = getItemForSlot('melee', meleeItemId, inventory)
+    if (meleeWeapon && 'tags' in meleeWeapon && isTwoHandedWeapon(meleeWeapon as WeaponOption)) {
       options = []
     }
   }
 
   const hasOptions = options.length > 0
   const shieldBlockedByTwoHanded = slotKey === 'offhand' && meleeItemId
-    ? (() => { const w = WEAPONS.find(x => x.id === meleeItemId); return w ? isTwoHandedWeapon(w) : false })()
+    ? (() => {
+        const w = getItemForSlot('melee', meleeItemId, inventory)
+        return w && 'tags' in w ? isTwoHandedWeapon(w as WeaponOption) : false
+      })()
     : false
 
   return (
@@ -464,8 +468,11 @@ export default function CharacterDetail() {
     }
     if (slotKey === 'melee' || slotKey === 'ranged') {
       const weapon = WEAPONS.find(w => w.id === itemId)
-      if (!weapon) return null
-      return { id: genInvId(), name: weapon.name, itemType: 'weapon', refId: itemId, slotKey, quantity: 1 }
+      if (weapon) return { id: genInvId(), name: weapon.name, itemType: 'weapon', refId: itemId, slotKey, quantity: 1 }
+      // Check if it's a custom weapon already in inventory — return as-is (re-add it)
+      const customInv = inventory.find(i => i.id === itemId && i.customWeapon)
+      if (customInv) return { ...customInv, id: genInvId() }
+      return null
     }
     return null
   }
@@ -474,8 +481,9 @@ export default function CharacterDetail() {
     setSlots(prev => {
       const next = { ...prev, [slotKey]: itemId }
       if (slotKey === 'melee') {
-        const w = WEAPONS.find(x => x.id === itemId)
-        if (w && isTwoHandedWeapon(w) && prev.offhand) {
+        const resolved = WEAPONS.find(x => x.id === itemId) ?? (inventory.find(i => i.id === itemId && i.customWeapon) ? { tags: inventory.find(i => i.id === itemId)!.customWeapon!.tags } as WeaponOption : undefined)
+        const w = resolved
+        if (w && isTwoHandedWeapon(w as WeaponOption) && prev.offhand) {
           // Shield force-unequipped → move to inventory
           const shieldInv = slotItemToInventory('offhand', prev.offhand)
           if (shieldInv) setInventory(inv => [...inv, shieldInv])
@@ -502,14 +510,17 @@ export default function CharacterDetail() {
   }
 
   function handleEquipFromInventory(invItem: InventoryItem) {
-    if (!invItem.slotKey || !invItem.refId) return
+    if (!invItem.slotKey) return
+    // For custom weapons, equip using the item's own id; for standard items use refId
+    const slotId = invItem.customWeapon ? invItem.id : invItem.refId
+    if (!slotId) return
     const slotKey = invItem.slotKey as SlotKey
     setSlots(prev => {
-      const newSlots = { ...prev, [slotKey]: invItem.refId! }
+      const newSlots = { ...prev, [slotKey]: slotId }
       // If a two-handed weapon, also clear shield and send to inventory
       if (invItem.itemType === 'weapon') {
-        const w = WEAPONS.find(x => x.id === invItem.refId)
-        if (w && isTwoHandedWeapon(w) && prev.offhand) {
+        const w = invItem.customWeapon ? { tags: invItem.customWeapon.tags } : WEAPONS.find(x => x.id === invItem.refId)
+        if (w && w.tags.includes('Two-Handed') && prev.offhand) {
           const shieldInv = slotItemToInventory('offhand', prev.offhand)
           if (shieldInv) setInventory(inv => inv
             .filter(i => i.id !== invItem.id)
@@ -637,7 +648,7 @@ export default function CharacterDetail() {
   }
 
   const canEdit = !!character.dmCanEdit || user?.id === character.userId
-  const combatStats = getCombatStats(character, slots)
+  const combatStats = getCombatStats(character, slots, inventory)
   const isBattleMaster = Object.values(character.characterFeatures?.subclasses ?? {}).includes('Battle Master')
   const sdInfo = isBattleMaster ? superiorityDiceInfo(character.level) : null
   const sdRemaining = character.characterFeatures?.superiorityDiceRemaining ?? 0
@@ -1032,6 +1043,7 @@ export default function CharacterDetail() {
                   onEdit={() => canEdit && setEditingSlot(editingSlot === slotKey ? null : slotKey)}
                   onSelect={(itemId) => handleSelect(slotKey, itemId)}
                   onClear={() => handleUnequip(slotKey)}
+                  inventory={inventory}
                 />
               ))}
             </div>
@@ -1051,8 +1063,9 @@ export default function CharacterDetail() {
             )}
             {inventory.map(item => {
               const isSelected = selectedInvId === item.id
-              const isEquipable = !!item.slotKey && !!item.refId
-              const weaponData = item.itemType === 'weapon' && item.refId ? WEAPONS.find(w => w.id === item.refId) : null
+              const isEquipable = !!item.slotKey && (!!item.refId || !!item.customWeapon)
+              const weaponData = item.itemType === 'weapon' && item.refId && !item.customWeapon ? WEAPONS.find(w => w.id === item.refId) : null
+              const customWeaponData = item.customWeapon ?? null
               const armorData = item.itemType === 'armor' && item.refId ? ARMORS.find(a => a.id === item.refId) : null
               const typeColors: Record<string, string> = {
                 weapon:     'bg-crimson/20 text-crimson-light border-crimson/30',
@@ -1078,6 +1091,13 @@ export default function CharacterDetail() {
                       {weaponData && (
                         <div className="text-xs font-body text-gray-400 mt-0.5">{weaponData.damage}</div>
                       )}
+                      {customWeaponData && (
+                        <div className="text-xs font-body text-gray-400 mt-0.5">
+                          {customWeaponData.damageDice} {customWeaponData.damageType}
+                          {customWeaponData.enchantBonus > 0 && <span className="text-gold ml-1">+{customWeaponData.enchantBonus}</span>}
+                          <span className="text-purple-400 ml-1">{customWeaponData.category.replace('_', ' ')}</span>
+                        </div>
+                      )}
                       {armorData && (
                         <div className="text-xs font-body text-gray-400 mt-0.5">{armorData.baseAC !== undefined ? (armorData.category === 'heavy' ? `AC ${armorData.baseAC} (no DEX)` : `AC ${armorData.baseAC} + DEX`) : ''}</div>
                       )}
@@ -1087,6 +1107,11 @@ export default function CharacterDetail() {
                       {weaponData && weaponData.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1" onClick={e => e.stopPropagation()}>
                           {weaponData.tags.map(tag => <WeaponTagBadge key={tag} tag={tag} />)}
+                        </div>
+                      )}
+                      {customWeaponData && customWeaponData.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1" onClick={e => e.stopPropagation()}>
+                          {customWeaponData.tags.map(tag => <WeaponTagBadge key={tag} tag={tag as WeaponTag} />)}
                         </div>
                       )}
                     </div>
@@ -1103,7 +1128,7 @@ export default function CharacterDetail() {
                         Equip{slots[item.slotKey!] ? ' (swap)' : ''}
                       </button>
                       {slots[item.slotKey!] && (() => {
-                        const cur = getItemForSlot(item.slotKey! as SlotKey, slots[item.slotKey!])
+                        const cur = getItemForSlot(item.slotKey! as SlotKey, slots[item.slotKey!], inventory)
                         return cur ? <span className="ml-2 text-xs font-body text-gray-500">replaces {cur.name}</span> : null
                       })()}
                     </div>

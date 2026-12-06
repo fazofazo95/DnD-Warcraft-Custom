@@ -1,8 +1,19 @@
 import { useState, useMemo, useEffect } from 'react'
-import type { Character, InventoryItem, CustomFeat } from '../types/character'
+import type { Character, InventoryItem, CustomFeat, ExtraDamageEntry, CustomWeaponDef } from '../types/character'
 import { ABILITY_NAMES, ABILITY_LABELS } from '../types/character'
 import { ALL_SKILLS } from '../data/skills'
 import { ARMORS, WEAPONS, SHIELD } from '../data/equipment'
+
+const DAMAGE_DICE_OPTIONS = ['1d4', '1d6', '1d8', '1d10', '1d12', '2d6', '2d8', '2d10']
+const DAMAGE_TYPE_OPTIONS = ['Slashing', 'Piercing', 'Bludgeoning', 'Fire', 'Cold', 'Lightning', 'Thunder', 'Poison', 'Acid', 'Necrotic', 'Radiant', 'Psychic', 'Force']
+const WEAPON_CATEGORY_OPTIONS: { value: CustomWeaponDef['category']; label: string }[] = [
+  { value: 'simple_melee', label: 'Simple Melee' },
+  { value: 'simple_ranged', label: 'Simple Ranged' },
+  { value: 'martial_melee', label: 'Martial Melee' },
+  { value: 'martial_ranged', label: 'Martial Ranged' },
+]
+const WEAPON_TAG_OPTIONS = ['Finesse', 'Light', 'Heavy', 'Two-Handed', 'Versatile', 'Thrown', 'Loading', 'Reach', 'Ammunition']
+const ABILITY_OPTIONS = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 
 const SAVING_THROW_ABBREVS: { key: string; label: string }[] = [
   { key: 'str', label: 'Strength' },
@@ -71,6 +82,15 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
   const [customItemType, setCustomItemType] = useState<InventoryItem['itemType']>('misc')
   const [customItemQty, setCustomItemQty] = useState(1)
   const [customItemDesc, setCustomItemDesc] = useState('')
+
+  // ── Custom weapon builder ──────────────────────────────────────────────────
+  const [cwName, setCwName] = useState('')
+  const [cwDamageDice, setCwDamageDice] = useState('1d8')
+  const [cwDamageType, setCwDamageType] = useState('Slashing')
+  const [cwCategory, setCwCategory] = useState<CustomWeaponDef['category']>('martial_melee')
+  const [cwTags, setCwTags] = useState<string[]>([])
+  const [cwEnchant, setCwEnchant] = useState(0)
+  const [cwExtras, setCwExtras] = useState<ExtraDamageEntry[]>([])
 
   // ── Derived lists ──────────────────────────────────────────────────────────
   const allSpells = useMemo(() => Object.entries(spellMap)
@@ -559,6 +579,163 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                     className="px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
                   >
                     + Add Item
+                  </button>
+                </div>
+              </Section>
+
+              {/* Create custom weapon */}
+              <Section title="Create Custom Weapon">
+                <div className="space-y-3">
+                  <input
+                    type="text" placeholder="Weapon name…"
+                    value={cwName}
+                    onChange={e => setCwName(e.target.value)}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                  />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Damage Dice</label>
+                      <select value={cwDamageDice} onChange={e => setCwDamageDice(e.target.value)}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        {DAMAGE_DICE_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Damage Type</label>
+                      <select value={cwDamageType} onChange={e => setCwDamageType(e.target.value)}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        {DAMAGE_TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Category</label>
+                      <select value={cwCategory} onChange={e => setCwCategory(e.target.value as CustomWeaponDef['category'])}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        {WEAPON_CATEGORY_OPTIONS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Enchantment Bonus</label>
+                      <select value={cwEnchant} onChange={e => setCwEnchant(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        {[0,1,2,3,4,5].map(n => <option key={n} value={n}>{n === 0 ? 'None' : `+${n}`}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-gray-500 font-body text-xs mb-2 block">Tags</label>
+                    <div className="flex flex-wrap gap-2">
+                      {WEAPON_TAG_OPTIONS.map(tag => (
+                        <label key={tag} className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={cwTags.includes(tag)}
+                            onChange={e => setCwTags(p => e.target.checked ? [...p, tag] : p.filter(t => t !== tag))}
+                            className="accent-gold"
+                          />
+                          <span className="text-gray-300 font-body text-xs">{tag}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Extra damage entries */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-gray-500 font-body text-xs">Extra Damage</label>
+                      <button
+                        onClick={() => setCwExtras(p => [...p, { type: 'Fire' }])}
+                        className="text-xs font-body text-gold hover:text-gold-light transition-colors"
+                      >+ Add</button>
+                    </div>
+                    {cwExtras.length === 0 && (
+                      <p className="text-gray-600 font-body text-xs italic">No extra damage.</p>
+                    )}
+                    {cwExtras.map((entry, i) => (
+                      <div key={i} className="bg-dark-bg border border-dark-border rounded p-2 mb-2 space-y-2">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-gray-600 font-body text-[10px] block mb-0.5">Dice (optional)</label>
+                            <select
+                              value={entry.dice ?? ''}
+                              onChange={e => setCwExtras(p => p.map((x, j) => j === i ? { ...x, dice: e.target.value || undefined } : x))}
+                              className="w-full bg-dark-card border border-dark-border rounded px-2 py-1 text-white font-body text-xs focus:border-gold/60 focus:outline-none"
+                            >
+                              <option value="">—</option>
+                              {DAMAGE_DICE_OPTIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-gray-600 font-body text-[10px] block mb-0.5">Flat (optional)</label>
+                            <input
+                              type="number"
+                              value={entry.flat ?? ''}
+                              onChange={e => setCwExtras(p => p.map((x, j) => j === i ? { ...x, flat: e.target.value ? Number(e.target.value) : undefined } : x))}
+                              className="w-full bg-dark-card border border-dark-border rounded px-2 py-1 text-white font-body text-xs focus:border-gold/60 focus:outline-none"
+                              placeholder="0"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-gray-600 font-body text-[10px] block mb-0.5">Type</label>
+                            <select
+                              value={entry.type}
+                              onChange={e => setCwExtras(p => p.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}
+                              className="w-full bg-dark-card border border-dark-border rounded px-2 py-1 text-white font-body text-xs focus:border-gold/60 focus:outline-none"
+                            >
+                              {DAMAGE_TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <div className="flex-1">
+                            <label className="text-gray-600 font-body text-[10px] block mb-0.5">Scales with ability (optional)</label>
+                            <select
+                              value={entry.scaling ?? ''}
+                              onChange={e => setCwExtras(p => p.map((x, j) => j === i ? { ...x, scaling: e.target.value || undefined } : x))}
+                              className="w-full bg-dark-card border border-dark-border rounded px-2 py-1 text-white font-body text-xs focus:border-gold/60 focus:outline-none"
+                            >
+                              <option value="">None</option>
+                              {ABILITY_OPTIONS.map(ab => <option key={ab} value={ab}>{ab.toUpperCase()}</option>)}
+                            </select>
+                          </div>
+                          <button
+                            onClick={() => setCwExtras(p => p.filter((_, j) => j !== i))}
+                            className="text-red-500 hover:text-red-400 font-body text-xs mt-3"
+                          >Remove</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    disabled={!cwName.trim()}
+                    onClick={() => {
+                      const id = genId()
+                      const def: CustomWeaponDef = {
+                        damageDice: cwDamageDice,
+                        damageType: cwDamageType,
+                        category: cwCategory,
+                        tags: cwTags,
+                        enchantBonus: cwEnchant,
+                        extraDamage: cwExtras,
+                      }
+                      const slotKey = cwCategory.includes('ranged') ? 'ranged' as const : 'melee' as const
+                      setInventory(p => [...p, {
+                        id, name: cwName.trim(), itemType: 'weapon' as const,
+                        refId: id, slotKey, quantity: 1,
+                        customWeapon: def,
+                      }])
+                      setCwName(''); setCwDamageDice('1d8'); setCwDamageType('Slashing')
+                      setCwCategory('martial_melee'); setCwTags([]); setCwEnchant(0); setCwExtras([])
+                    }}
+                    className="w-full px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
+                  >
+                    + Create Weapon &amp; Add to Inventory
                   </button>
                 </div>
               </Section>
