@@ -16,15 +16,20 @@ type CustomFeat struct {
 }
 
 type CharacterFeatures struct {
-	FightingStyles  map[string]string `json:"fightingStyles"`
-	Subclasses      map[string]string `json:"subclasses"`
-	Invocations     []string          `json:"invocations"`
-	WeaponMasteries []string          `json:"weaponMasteries"`
-	LevelFeats      []string          `json:"levelFeats"`
-	FeatureChoices  map[string]string `json:"featureChoices"`
-	FreeSpells      []string          `json:"freeSpells"`
-	DMFeats         []string          `json:"dmFeats"`
-	CustomFeats     []CustomFeat      `json:"customFeats"`
+	FightingStyles     map[string]string `json:"fightingStyles"`
+	Subclasses         map[string]string `json:"subclasses"`
+	Invocations        []string          `json:"invocations"`
+	WeaponMasteries    []string          `json:"weaponMasteries"`
+	LevelFeats         []string          `json:"levelFeats"`
+	FeatureChoices     map[string]string `json:"featureChoices"`
+	FreeSpells         []string          `json:"freeSpells"`
+	DMFeats            []string          `json:"dmFeats"`
+	CustomFeats        []CustomFeat      `json:"customFeats"`
+	PreparedSpells     []string          `json:"preparedSpells"`
+	NeedsPrepareSpells bool              `json:"needsPrepareSpells"`
+	Maneuvers          []string          `json:"maneuvers"`
+	SuperiorityDiceMax int               `json:"superiorityDiceMax"`
+	SuperiorityDiceRemaining int         `json:"superiorityDiceRemaining"`
 }
 
 type Character struct {

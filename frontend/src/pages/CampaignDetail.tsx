@@ -35,6 +35,8 @@ export default function CampaignDetail() {
   const [savingRestrictions, setSavingRestrictions] = useState(false)
   const [restrictionsSaved, setRestrictionsSaved] = useState(false)
 
+  const [campaignResting, setCampaignResting] = useState(false)
+
   // File upload
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -101,6 +103,16 @@ export default function CampaignDetail() {
     })
     return () => es.close()
   }, [id, user?.id])
+
+  async function doCampaignRest(type: 'long' | 'short') {
+    if (!id) return
+    setCampaignResting(true)
+    try {
+      await fetch(`/api/campaigns/${id}/${type}-rest`, { method: 'POST', credentials: 'include' })
+    } finally {
+      setCampaignResting(false)
+    }
+  }
 
   async function handleApproveJoin(userId: string) {
     await fetch(`/api/campaigns/${id}/approve/${userId}`, { method: 'POST', credentials: 'include' })
@@ -229,13 +241,35 @@ export default function CampaignDetail() {
                   <p className="text-gray-400 font-body text-sm mt-2 leading-relaxed max-w-xl">{campaign.summary}</p>
                 )}
               </div>
-              <button
-                onClick={handleDeleteCampaign}
-                disabled={deleting}
-                className="shrink-0 px-3 py-1.5 border border-crimson/40 text-crimson-light/60 font-display text-xs rounded hover:border-crimson hover:text-crimson-light transition-colors"
-              >
-                Delete
-              </button>
+              <div className="flex items-center gap-2">
+                {(campaign.isCreator || user?.role === 'admin') && (
+                  <>
+                    <button
+                      onClick={() => doCampaignRest('short')}
+                      disabled={campaignResting}
+                      className="shrink-0 px-3 py-1.5 border border-sky-600/40 text-sky-300/80 font-display text-xs rounded hover:border-sky-500 hover:text-sky-300 transition-colors disabled:opacity-50"
+                      title="Apply Short Rest to all characters"
+                    >
+                      Short Rest (All)
+                    </button>
+                    <button
+                      onClick={() => doCampaignRest('long')}
+                      disabled={campaignResting}
+                      className="shrink-0 px-3 py-1.5 border border-indigo-600/40 text-indigo-300/80 font-display text-xs rounded hover:border-indigo-500 hover:text-indigo-300 transition-colors disabled:opacity-50"
+                      title="Apply Long Rest to all characters"
+                    >
+                      Long Rest (All)
+                    </button>
+                  </>
+                )}
+                <button
+                  onClick={handleDeleteCampaign}
+                  disabled={deleting}
+                  className="shrink-0 px-3 py-1.5 border border-crimson/40 text-crimson-light/60 font-display text-xs rounded hover:border-crimson hover:text-crimson-light transition-colors"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
             <div className="mt-3 flex gap-4 text-xs font-body text-gray-600">
               <span>{characters.length} character{characters.length !== 1 ? 's' : ''}</span>

@@ -28,6 +28,8 @@ type dmEditPayload struct {
 	DMFeats                  []string              `json:"dmFeats"`
 	CustomFeats              []models.CustomFeat   `json:"customFeats"`
 	Inventory                []models.InventoryItem `json:"inventory"`
+	Maneuvers                []string              `json:"maneuvers"`
+	SuperiorityDiceMax       int                   `json:"superiorityDiceMax"`
 }
 
 func (h *Handler) DMEditCharacter(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +87,11 @@ func (h *Handler) DMEditCharacter(w http.ResponseWriter, r *http.Request) {
 	features.DMFeats = payload.DMFeats
 	features.CustomFeats = payload.CustomFeats
 	features.FreeSpells = payload.FreeSpells
+	if payload.Maneuvers == nil {
+		payload.Maneuvers = []string{}
+	}
+	features.Maneuvers = payload.Maneuvers
+	features.SuperiorityDiceMax = payload.SuperiorityDiceMax
 
 	// Ensure nil maps/slices are initialized before serialising
 	if features.FightingStyles == nil {

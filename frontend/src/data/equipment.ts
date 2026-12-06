@@ -175,7 +175,7 @@ const ARMOR_PROF: Record<string, 'none' | 'light' | 'medium' | 'all'> = {
   Rogue:     'light',  Sorcerer: 'none', Warlock: 'light', Wizard: 'none',
 }
 
-const WEAPON_PROF: Record<string, 'simple' | 'monk' | 'bard_rogue' | 'all'> = {
+export const WEAPON_PROF: Record<string, 'simple' | 'monk' | 'bard_rogue' | 'all'> = {
   Barbarian: 'all',   Fighter: 'all',   Paladin: 'all',   Ranger: 'all',
   Bard: 'bard_rogue', Rogue: 'bard_rogue',
   Monk: 'monk',
@@ -342,10 +342,22 @@ export interface BreakdownLine {
   note?: string
 }
 
+export function acFeatBonus(feats: string[], fightingStyles: Record<string, string>, slots: EquipmentSlots): number {
+  let bonus = 0
+  const hasArmor = !!slots.chest && slots.chest !== 'robe'
+  // Defense fighting style: +1 AC when wearing armor
+  if (Object.values(fightingStyles).includes('Defense') && hasArmor) bonus += 1
+  // Feat: Defense fighting style via feat (Tavern Brawler etc.)
+  if (feats.includes('Defense') && hasArmor) bonus += 1
+  return bonus
+}
+
 export function acBreakdownLines(
   slots: EquipmentSlots,
   scores: { dex: number; wis: number; con: number },
   className: string,
+  fightingStyles?: Record<string, string>,
+  feats?: string[],
 ): BreakdownLine[] {
   const dexMod = Math.floor((scores.dex - 10) / 2)
   const armor = ARMORS.find(a => a.id === slots.chest)
@@ -379,6 +391,9 @@ export function acBreakdownLines(
 
   if (slots.offhand === 'shield') lines.push({ label: 'Shield', value: '+2' })
 
+  const fsBonus = acFeatBonus(feats ?? [], fightingStyles ?? {}, slots)
+  if (fsBonus > 0) lines.push({ label: 'Defense (Fighting Style)', value: `+${fsBonus}` })
+
   return lines
 }
 
@@ -386,8 +401,11 @@ export function calculateACFromSlots(
   slots: EquipmentSlots,
   scores: { dex: number; wis: number; con: number },
   className: string,
+  fightingStyles?: Record<string, string>,
+  feats?: string[],
 ): number {
   return calculateAC(slots.chest || 'robe', slots.offhand === 'shield', scores, className)
+       + acFeatBonus(feats ?? [], fightingStyles ?? {}, slots)
 }
 
 export function calculateAC(

@@ -16,7 +16,16 @@ export interface ClassData {
   skillChoices: string[]
   numSkillChoices: number
   features: ClassFeature[]
+  spellcastingAbility?: 'int' | 'wis' | 'cha'
+  prepareSpells?: boolean   // true = Cleric/Druid/Paladin/Wizard style (prepare from full list)
 }
+
+export const SPELLCASTING_ABILITY: Record<string, 'int' | 'wis' | 'cha'> = {
+  Bard: 'cha', Cleric: 'wis', Druid: 'wis', Paladin: 'cha',
+  Ranger: 'wis', Sorcerer: 'cha', Warlock: 'cha', Wizard: 'int',
+}
+
+export const PREPARES_SPELLS = new Set(['Cleric', 'Druid', 'Paladin', 'Wizard'])
 
 export const CLASSES: ClassData[] = [
   {

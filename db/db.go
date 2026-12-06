@@ -21,6 +21,9 @@ func Init(path string) (*sql.DB, error) {
 	if err := SeedSpells(database); err != nil {
 		return nil, err
 	}
+	if err := SeedManeuvers(database); err != nil {
+		return nil, err
+	}
 	return database, nil
 }
 

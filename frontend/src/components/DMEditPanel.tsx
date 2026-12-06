@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import type { Character, InventoryItem, CustomFeat } from '../types/character'
 import { ABILITY_NAMES, ABILITY_LABELS } from '../types/character'
 import { ALL_SKILLS } from '../data/skills'
@@ -18,7 +18,7 @@ type SpellInfo = {
   description: string; castingTime: string; range: string; duration: string; concentration: boolean
 }
 
-type Tab = 'stats' | 'skills' | 'feats' | 'spells' | 'inventory'
+type Tab = 'stats' | 'skills' | 'feats' | 'spells' | 'inventory' | 'maneuvers'
 
 interface Props {
   character: Character
@@ -58,6 +58,12 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
   const [freeSpells, setFreeSpells] = useState<string[]>([...(character.characterFeatures.freeSpells ?? [])])
   const [spellSearch, setSpellSearch] = useState('')
 
+  // ── Maneuvers ──────────────────────────────────────────────────────────────
+  const [maneuvers, setManeuvers] = useState<string[]>([...(character.characterFeatures.maneuvers ?? [])])
+  const [superiorityDiceMax, setSuperiorityDiceMax] = useState(character.characterFeatures.superiorityDiceMax ?? 0)
+  const [maneuverSearch, setManeuverSearch] = useState('')
+  const [allManeuvers, setAllManeuvers] = useState<{ name: string; description: string }[]>([])
+
   // ── Inventory ──────────────────────────────────────────────────────────────
   const [inventory, setInventory] = useState<InventoryItem[]>([...character.inventory])
   const [invSearch, setInvSearch] = useState('')
@@ -74,6 +80,12 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
   )
 
   const allFeatNames = useMemo(() => Object.keys(featDescriptions).sort(), [featDescriptions])
+
+  useEffect(() => {
+    fetch('/api/maneuvers').then(r => r.json()).then((ms: { id: string; name: string; description: string }[]) => {
+      setAllManeuvers(ms ?? [])
+    }).catch(() => {})
+  }, [])
 
   // ── Save ───────────────────────────────────────────────────────────────────
   async function handleSave() {
@@ -95,6 +107,8 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
           dmFeats,
           customFeats,
           inventory,
+          maneuvers,
+          superiorityDiceMax,
         }),
       })
       if (!res.ok) {
@@ -120,6 +134,7 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
     { key: 'feats', label: 'Feats' },
     { key: 'spells', label: 'Spells' },
     { key: 'inventory', label: 'Inventory' },
+    { key: 'maneuvers', label: 'Maneuvers' },
   ]
 
   return (
@@ -462,7 +477,7 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                         className="w-full text-left px-3 py-2 rounded bg-dark-card border border-dark-border hover:border-gold/40 transition-colors"
                       >
                         <span className="text-sm font-display text-white">{w.name}</span>
-                        <span className="text-xs font-body text-gold/50 ml-2">{w.damage} · {w.type}</span>
+                        <span className="text-xs font-body text-gold/50 ml-2">{w.damage} · {w.category.replace('_', ' ')}</span>
                       </button>
                     ))
                   }
@@ -545,6 +560,69 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                   >
                     + Add Item
                   </button>
+                </div>
+              </Section>
+            </>
+          )}
+
+          {tab === 'maneuvers' && (
+            <>
+              {/* Superiority Dice Max */}
+              <Section title="Superiority Dice Max">
+                <div className="flex items-center gap-3">
+                  <label className="text-gray-400 font-body text-sm">Max dice:</label>
+                  <input
+                    type="number" min={0} max={12}
+                    value={superiorityDiceMax}
+                    onChange={e => setSuperiorityDiceMax(Number(e.target.value))}
+                    className="w-20 bg-dark-card border border-dark-border rounded px-3 py-1.5 text-white font-display text-sm text-center focus:border-gold/60 focus:outline-none"
+                  />
+                  <span className="text-gray-600 font-body text-xs">(set to 0 if not Battle Master)</span>
+                </div>
+              </Section>
+
+              {/* Known Maneuvers */}
+              <Section title="Granted Maneuvers">
+                {maneuvers.length === 0 && (
+                  <p className="text-gray-600 font-body text-sm italic">No maneuvers granted.</p>
+                )}
+                <div className="space-y-1">
+                  {maneuvers.map(m => (
+                    <div key={m} className="flex items-center justify-between gap-2 px-3 py-2 bg-dark-card border border-dark-border rounded">
+                      <span className="font-display text-sm text-white">{m}</span>
+                      <button
+                        onClick={() => setManeuvers(p => p.filter(x => x !== m))}
+                        className="text-gray-600 hover:text-red-400 font-body text-xs transition-colors"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </Section>
+
+              {/* Add Maneuver */}
+              <Section title="Add Maneuver">
+                <input
+                  type="text" placeholder="Search maneuvers…"
+                  value={maneuverSearch}
+                  onChange={e => setManeuverSearch(e.target.value)}
+                  className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm mb-3 focus:border-gold/60 focus:outline-none"
+                />
+                <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                  {allManeuvers
+                    .filter(m => !maneuvers.includes(m.name) && m.name.toLowerCase().includes(maneuverSearch.toLowerCase()))
+                    .map(m => (
+                      <button
+                        key={m.name}
+                        onClick={() => { setManeuvers(p => [...p, m.name]); setManeuverSearch('') }}
+                        className="w-full text-left px-3 py-2 rounded bg-dark-card border border-dark-border hover:border-gold/40 transition-colors"
+                      >
+                        <div className="font-display text-sm text-white">{m.name}</div>
+                        <div className="text-xs font-body text-gray-500 mt-0.5 line-clamp-2">{m.description}</div>
+                      </button>
+                    ))
+                  }
                 </div>
               </Section>
             </>

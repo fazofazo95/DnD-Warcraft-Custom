@@ -723,40 +723,52 @@ export default function LevelUp() {
             const isDisabled = !beingAdded && !alreadyKnown && !beingRemoved && atLimit
 
             return (
-              <button
-                disabled={isDisabled}
-                onClick={() => {
-                  if (beingAdded) {
-                    setSpellsAdded(a => a.filter(x => x !== sp.id))
-                  } else if (alreadyKnown) {
-                    setSpellsRemoved(r => [...r, sp.id])
-                  } else if (beingRemoved) {
-                    setSpellsRemoved(r => r.filter(x => x !== sp.id))
-                  } else if (!atLimit) {
-                    setSpellsAdded(a => [...a, sp.id])
-                  }
-                }}
-                className={`w-full text-left px-3 py-2.5 rounded border transition-colors ${
-                  beingAdded ? 'border-green-600 bg-green-900/30 text-white'
-                  : beingRemoved ? 'border-red-700/60 bg-red-900/20 text-gray-500'
-                  : alreadyKnown ? 'border-gold/50 bg-gold/5 text-white'
-                  : isDisabled ? 'border-dark-border bg-dark-card/50 text-gray-700 cursor-not-allowed'
-                  : 'border-dark-border bg-dark-card text-gray-300 hover:border-gold/40'
-                }`}
-              >
-                <div className="font-display text-xs leading-tight">{sp.name}</div>
-                <div className="text-[10px] font-body text-gold/60 mt-0.5">
-                  {sp.school}{sp.concentration ? ' · Conc.' : ''}
+              <div className="relative group">
+                <button
+                  disabled={isDisabled}
+                  onClick={() => {
+                    if (beingAdded) {
+                      setSpellsAdded(a => a.filter(x => x !== sp.id))
+                    } else if (alreadyKnown) {
+                      setSpellsRemoved(r => [...r, sp.id])
+                    } else if (beingRemoved) {
+                      setSpellsRemoved(r => r.filter(x => x !== sp.id))
+                    } else if (!atLimit) {
+                      setSpellsAdded(a => [...a, sp.id])
+                    }
+                  }}
+                  className={`w-full text-left px-3 py-2.5 rounded border transition-colors ${
+                    beingAdded ? 'border-green-600 bg-green-900/30 text-white'
+                    : beingRemoved ? 'border-red-700/60 bg-red-900/20 text-gray-500'
+                    : alreadyKnown ? 'border-gold/50 bg-gold/5 text-white'
+                    : isDisabled ? 'border-dark-border bg-dark-card/50 text-gray-700 cursor-not-allowed'
+                    : 'border-dark-border bg-dark-card text-gray-300 hover:border-gold/40'
+                  }`}
+                >
+                  <div className="font-display text-xs leading-tight">{sp.name}</div>
+                  <div className="text-[10px] font-body text-gold/60 mt-0.5">
+                    {sp.school}{sp.concentration ? ' · Conc.' : ''}
+                  </div>
+                  <div className="text-[10px] font-body text-gray-600 mt-0.5 leading-tight">
+                    {sp.castingTime} · {sp.range}
+                  </div>
+                  {beingAdded && <div className="text-[10px] text-green-400 mt-0.5 font-body">+ Adding</div>}
+                  {beingRemoved && <div className="text-[10px] text-red-400 mt-0.5 font-body line-through">Removing</div>}
+                  {alreadyKnown && !beingRemoved && (
+                    <div className="text-[10px] text-gold/40 mt-0.5 font-body">Known — click to remove</div>
+                  )}
+                </button>
+                {/* Hover tooltip */}
+                <div className="pointer-events-none absolute bottom-full left-0 mb-1.5 z-50 w-72 bg-dark-surface border border-gold/40 rounded shadow-2xl px-3 py-2.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="text-gold font-display text-xs mb-1">{sp.name}</div>
+                  <div className="text-[10px] font-body text-gray-400 mb-1.5">
+                    {sp.level === 0 ? 'Cantrip' : `${['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][sp.level-1]}-level`} {sp.school}
+                    {sp.concentration ? ' · Concentration' : ''}
+                    {sp.duration ? ` · ${sp.duration}` : ''}
+                  </div>
+                  <p className="text-[11px] font-body text-gray-300 leading-relaxed">{sp.description}</p>
                 </div>
-                <div className="text-[10px] font-body text-gray-600 mt-0.5 leading-tight">
-                  {sp.castingTime} · {sp.range}
-                </div>
-                {beingAdded && <div className="text-[10px] text-green-400 mt-0.5 font-body">+ Adding</div>}
-                {beingRemoved && <div className="text-[10px] text-red-400 mt-0.5 font-body line-through">Removing</div>}
-                {alreadyKnown && !beingRemoved && (
-                  <div className="text-[10px] text-gold/40 mt-0.5 font-body">Known — click to remove</div>
-                )}
-              </button>
+              </div>
             )
           }
 

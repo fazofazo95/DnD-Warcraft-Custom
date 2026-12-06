@@ -8,17 +8,19 @@ import { CLASSES } from '../data/classes'
 import { ALL_SKILLS, SAVING_THROW_INFO } from '../data/skills'
 import {
   emptySlots, initialSlotsFromCreation, getItemForSlot, getOptionsForSlot,
-  itemStatLine, calculateACFromSlots, acBreakdownLines, SLOT_LABELS, ARMORS, WEAPONS,
+  itemStatLine, calculateACFromSlots, acBreakdownLines, acFeatBonus, SLOT_LABELS, ARMORS, WEAPONS,
   getArmorProfLabel, getWeaponProfLabel, canUseShield, isTwoHandedWeapon,
   WEAPON_TAG_DESCRIPTIONS,
   type EquipmentSlots, type SlotKey, type AnyItem, type BreakdownLine, type WeaponTag, type WeaponOption,
 } from '../data/equipment'
 import {
-  formatClassLevels, FIGHTING_STYLES, MASTERY_WEAPONS,
+  formatClassLevels, MASTERY_WEAPONS,
   CLASS_LEVEL_FEATURES, SUBCLASS_LEVEL_FEATURES, SUBCLASS_REPLACED_FEATURES, getSpellSlotInfo,
 } from '../data/levelFeatures'
 import type { LevelFeatureDef } from '../data/levelFeatures'
 import type { CharacterFeatures } from '../types/character'
+import { getCombatStats, superiorityDiceInfo } from '../data/combatStats'
+import { PREPARES_SPELLS } from '../data/classes'
 
 const SLOT_ORDER: SlotKey[] = [
   'head', 'chest', 'gauntlets', 'boots', 'neck', 'ring1', 'ring2', 'melee', 'offhand', 'ranged',
@@ -378,15 +380,21 @@ export default function CharacterDetail() {
   const [selectedInvId, setSelectedInvId] = useState<string | null>(null)
   const [dmEditOpen, setDmEditOpen] = useState(false)
   const [grantingLevel, setGrantingLevel] = useState(false)
+  const [resting, setResting] = useState(false)
+  const [prepareSpellsOpen, setPrepareSpellsOpen] = useState(false)
+  const [prepareSelected, setPrepareSelected] = useState<string[]>([])
+  const [prepareSaving, setPrepareSaving] = useState(false)
+  const [maneuverDescriptions, setManeuverDescriptions] = useState<Record<string, string>>({})
 
   async function load() {
     setLoading(true)
     try {
-      const [charRes, featsRes, spellsRes, racesRes] = await Promise.all([
-        fetch(`/api/characters/${id}`),
+      const [charRes, featsRes, spellsRes, racesRes, maneuversRes] = await Promise.all([
+        fetch(`/api/characters/${id}`, { credentials: 'include' }),
         fetch('/api/feats'),
         fetch('/api/spells'),
         fetch('/api/races'),
+        fetch('/api/maneuvers'),
       ])
       if (!charRes.ok) { navigate('/characters'); return }
       const data: Character = await charRes.json()
@@ -414,6 +422,12 @@ export default function CharacterDetail() {
         const rm: typeof raceMap = {}
         for (const r of raceList) rm[r.name] = r
         setRaceMap(rm)
+      }
+      if (maneuversRes.ok) {
+        const ms: { id: string; name: string; description: string }[] = await maneuversRes.json()
+        const mm: Record<string, string> = {}
+        for (const m of ms) mm[m.name] = m.description
+        setManeuverDescriptions(mm)
       }
     } catch {
       navigate('/characters')
@@ -519,6 +533,44 @@ export default function CharacterDetail() {
     setDirty(true)
   }
 
+  async function doRest(type: 'long' | 'short') {
+    if (!character) return
+    setResting(true)
+    try {
+      const res = await fetch(`/api/characters/${id}/${type}-rest`, {
+        method: 'POST', credentials: 'include',
+      })
+      if (res.ok) {
+        const updated: Character = await res.json()
+        setCharacter(updated)
+        setInventory(updated.inventory ?? [])
+        setGold(updated.gold ?? 0)
+      }
+    } finally {
+      setResting(false)
+    }
+  }
+
+  async function submitPreparedSpells() {
+    if (!character) return
+    setPrepareSaving(true)
+    try {
+      const res = await fetch(`/api/characters/${id}/prepare-spells`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ preparedSpells: prepareSelected }),
+      })
+      if (res.ok) {
+        const updated: Character = await res.json()
+        setCharacter(updated)
+        setPrepareSpellsOpen(false)
+      }
+    } finally {
+      setPrepareSaving(false)
+    }
+  }
+
   async function toggleGrantLevelUp() {
     if (!character) return
     setGrantingLevel(true)
@@ -540,7 +592,7 @@ export default function CharacterDetail() {
     if (!character) return
     setSaving(true)
     const scores = { str: character.str, dex: character.dex, con: character.con, int: character.int, wis: character.wis, cha: character.cha }
-    const ac = calculateACFromSlots(slots, scores, character.class)
+    const ac = calculateACFromSlots(slots, scores, character.class, character.characterFeatures.fightingStyles, [character.feat, character.feat2].filter(Boolean))
     try {
       await fetch(`/api/characters/${id}/equipment`, {
         method: 'PUT',
@@ -563,8 +615,9 @@ export default function CharacterDetail() {
   if (!character) return null
 
   const scores = { str: character.str, dex: character.dex, con: character.con, int: character.int, wis: character.wis, cha: character.cha }
-  const liveAC = calculateACFromSlots(slots, scores, character.class)
-  const acLines = acBreakdownLines(slots, scores, character.class)
+  const allFeats = [character.feat, character.feat2, ...(character.characterFeatures.levelFeats ?? []), ...(character.characterFeatures.dmFeats ?? [])].filter(Boolean)
+  const liveAC = calculateACFromSlots(slots, scores, character.class, character.characterFeatures.fightingStyles, allFeats)
+  const acLines = acBreakdownLines(slots, scores, character.class, character.characterFeatures.fightingStyles, allFeats)
 
   const classData = CLASSES.find(c => c.name === character.class)
   const hitDie = classData?.hitDie ?? 8
@@ -584,6 +637,11 @@ export default function CharacterDetail() {
   }
 
   const canEdit = !!character.dmCanEdit || user?.id === character.userId
+  const combatStats = getCombatStats(character, slots)
+  const isBattleMaster = Object.values(character.characterFeatures?.subclasses ?? {}).includes('Battle Master')
+  const sdInfo = isBattleMaster ? superiorityDiceInfo(character.level) : null
+  const sdRemaining = character.characterFeatures?.superiorityDiceRemaining ?? 0
+  const sdMax = character.characterFeatures?.superiorityDiceMax ?? (sdInfo?.count ?? 0)
 
   const profSet = new Set(character.skillProficiencies ?? [])
   const chestArmor = ARMORS.find(a => a.id === slots.chest)
@@ -625,6 +683,24 @@ export default function CharacterDetail() {
                   className="px-4 py-2 bg-dark-card border border-gold/40 text-gold rounded font-display text-sm hover:border-gold hover:bg-dark-surface transition-colors"
                 >
                   ✏ Edit Mode
+                </button>
+              </>
+            )}
+            {canEdit && (
+              <>
+                <button
+                  onClick={() => doRest('short')}
+                  disabled={resting}
+                  className="px-4 py-2 bg-dark-card border border-dark-border text-sky-300 rounded font-display text-sm hover:border-sky-500/50 hover:bg-dark-surface transition-colors disabled:opacity-50"
+                >
+                  {resting ? '…' : 'Short Rest'}
+                </button>
+                <button
+                  onClick={() => doRest('long')}
+                  disabled={resting}
+                  className="px-4 py-2 bg-dark-card border border-dark-border text-indigo-300 rounded font-display text-sm hover:border-indigo-500/50 hover:bg-dark-surface transition-colors disabled:opacity-50"
+                >
+                  {resting ? '…' : 'Long Rest'}
                 </button>
               </>
             )}
@@ -702,6 +778,114 @@ export default function CharacterDetail() {
             </div>
           </StatTooltip>
         </div>
+
+        {/* Prepare Spells banner */}
+        {character.characterFeatures.needsPrepareSpells && PREPARES_SPELLS.has(character.class) && (
+          <div className="flex items-center justify-between bg-amber-900/20 border border-amber-600/40 rounded px-4 py-3">
+            <div>
+              <span className="text-amber-400 font-display text-sm">Spell Preparation Required</span>
+              <p className="text-amber-200/60 font-body text-xs mt-0.5">Long rest complete — select which spells to prepare.</p>
+            </div>
+            <button
+              onClick={() => { setPrepareSelected(character.characterFeatures.preparedSpells ?? []); setPrepareSpellsOpen(true) }}
+              className="px-4 py-2 bg-amber-800/40 border border-amber-500/50 text-amber-300 rounded font-display text-sm hover:bg-amber-800/60 transition-colors"
+            >
+              Prepare Spells
+            </button>
+          </div>
+        )}
+
+        {/* Combat Stats */}
+        {(combatStats.weapons.length > 0 || combatStats.spellAttack) && (
+          <div>
+            <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Combat</h2>
+            <div className="bg-dark-card border border-dark-border rounded divide-y divide-dark-border">
+              {combatStats.weapons.map((line, i) => (
+                <div key={i} className="px-4 py-2.5 flex items-start gap-4 flex-wrap">
+                  <span className="font-display text-sm text-white min-w-[120px]">{line.label}</span>
+                  <div className="flex gap-6 flex-wrap text-xs font-body">
+                    <div>
+                      <span className="text-gray-500 mr-1">Attack</span>
+                      <span className="text-gold font-display">{line.attack}</span>
+                    </div>
+                    <div>
+                      <span className="text-gray-500 mr-1">Damage</span>
+                      <span className="text-crimson-light font-display">{line.damage}</span>
+                    </div>
+                    {line.note && (
+                      <span className="text-gray-600 italic">{line.note}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {combatStats.spellAttack && (() => {
+                const spellAbilityKey = combatStats.spellAbility?.toLowerCase() as keyof typeof scores | undefined
+                const spellMod = spellAbilityKey ? modNum(scores[spellAbilityKey]) : 0
+                const prof = character.proficiencyBonus
+                return (
+                  <div className="px-4 py-2.5 flex items-start gap-4 flex-wrap">
+                    <span className="font-display text-sm text-white min-w-[120px]">Spell</span>
+                    <div className="flex gap-6 flex-wrap text-xs font-body">
+                      <div>
+                        <span className="text-gray-500 mr-1">Attack</span>
+                        <span className="text-gold font-display">1d20 {combatStats.spellAttack}</span>
+                        <span className="text-gray-600 ml-1">(Prof {prof >= 0 ? `+${prof}` : prof} + {combatStats.spellAbility} {spellMod >= 0 ? `+${spellMod}` : spellMod})</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-500 mr-1">Save DC</span>
+                        <span className="text-purple-300 font-display">{combatStats.spellSaveDC}</span>
+                        <span className="text-gray-600 ml-1">(8 + {prof} + {spellMod >= 0 ? spellMod : spellMod} {combatStats.spellAbility})</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        )}
+
+        {/* Battle Master — Superiority Dice */}
+        {isBattleMaster && sdInfo && (
+          <div>
+            <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Battle Master</h2>
+            <div className="bg-dark-card border border-dark-border rounded p-4 space-y-3">
+              <div className="flex items-center gap-4">
+                <div>
+                  <div className="text-gray-500 font-display text-xs uppercase tracking-wide mb-1">Superiority Dice</div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex gap-0.5">
+                      {Array.from({ length: sdMax }, (_, i) => (
+                        <span key={i} className={`text-lg leading-none ${i < sdRemaining ? 'text-gold' : 'text-gray-700'}`}>●</span>
+                      ))}
+                    </div>
+                    <span className="text-gray-400 font-display text-sm">{sdRemaining}/{sdMax} d{sdInfo.dieSize}</span>
+                  </div>
+                  <div className="text-gray-600 font-body text-xs mt-1">Recharge on Short or Long Rest</div>
+                </div>
+              </div>
+              {(character.characterFeatures.maneuvers ?? []).length > 0 && (
+                <div>
+                  <div className="text-gray-500 font-display text-xs uppercase tracking-wide mb-2">Maneuvers Known</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(character.characterFeatures.maneuvers ?? []).map(m => (
+                      <div key={m} className="group relative">
+                        <span className="px-2 py-0.5 bg-dark-surface border border-dark-border rounded text-xs font-display text-gray-300 cursor-help hover:border-gold/40 transition-colors">
+                          {m}
+                        </span>
+                        {maneuverDescriptions[m] && (
+                          <div className="absolute bottom-full mb-1.5 left-0 z-50 w-64 bg-dark-surface border border-gold/40 rounded shadow-2xl px-3 py-2 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity">
+                            <div className="text-gold font-display text-xs mb-1">{m}</div>
+                            <p className="text-xs font-body text-gray-400 leading-relaxed">{maneuverDescriptions[m]}</p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Main layout: stats + skills left, equipment right */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -937,14 +1121,14 @@ export default function CharacterDetail() {
                 type="number"
                 min={0}
                 value={gold}
-                readOnly={!canEdit}
+                readOnly={!character.dmCanEdit}
                 onChange={e => {
-                  if (!canEdit) return
+                  if (!character.dmCanEdit) return
                   setGold(Math.max(0, parseInt(e.target.value) || 0))
                   setDirty(true)
                 }}
                 className={`w-20 bg-dark-bg border rounded px-2 py-1 text-gold font-display text-sm text-right transition-colors ${
-                  canEdit
+                  character.dmCanEdit
                     ? 'border-dark-border focus:outline-none focus:border-gold/60'
                     : 'border-transparent cursor-default select-none'
                 }`}
@@ -1287,6 +1471,98 @@ export default function CharacterDetail() {
           }}
         />
       )}
+
+      {/* Prepare Spells modal */}
+      {prepareSpellsOpen && character && (() => {
+        const nonCantrips = (character.spellsKnown ?? []).filter(sid => {
+          const sp = spellMap[sid]
+          return sp && sp.level > 0
+        })
+        const groups: Record<number, string[]> = {}
+        for (const sid of nonCantrips) {
+          const sp = spellMap[sid]
+          if (!sp) continue
+          if (!groups[sp.level]) groups[sp.level] = []
+          groups[sp.level].push(sid)
+        }
+        const spellLevels = Object.keys(groups).map(Number).sort((a, b) => a - b)
+        return (
+          <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPrepareSpellsOpen(false)}>
+            <div className="bg-dark-surface border border-dark-border rounded-lg shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
+              <div className="px-5 py-4 border-b border-dark-border flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-white">Prepare Spells</h2>
+                  <p className="text-gray-500 font-body text-xs mt-0.5">{character.name} · {character.class} — select spells to prepare</p>
+                </div>
+                <button onClick={() => setPrepareSpellsOpen(false)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {nonCantrips.length === 0 && (
+                  <p className="text-gray-500 font-body text-sm text-center py-4">No non-cantrip spells known. Add spells via DM Edit first.</p>
+                )}
+                {spellLevels.map(lv => (
+                  <div key={lv}>
+                    <div className="text-gray-500 font-display text-[10px] uppercase tracking-wider mb-2">
+                      {SPELL_LEVEL_ORDINALS[lv - 1]} Level
+                    </div>
+                    <div className="space-y-1">
+                      {groups[lv].map(sid => {
+                        const sp = spellMap[sid]
+                        if (!sp) return null
+                        const checked = prepareSelected.includes(sid)
+                        return (
+                          <div key={sid} className="relative group">
+                            <label className={`flex items-start gap-3 px-3 py-2 rounded cursor-pointer transition-colors ${checked ? 'bg-gold/10 border border-gold/30' : 'border border-transparent hover:bg-dark-card'}`}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={e => {
+                                  setPrepareSelected(prev =>
+                                    e.target.checked ? [...prev, sid] : prev.filter(x => x !== sid)
+                                  )
+                                }}
+                                className="mt-0.5 accent-gold"
+                              />
+                              <div className="min-w-0">
+                                <div className="font-display text-sm text-white">{sp.name}</div>
+                                <div className="text-xs font-body text-gray-500">{sp.school} · {sp.castingTime} · {sp.range}</div>
+                              </div>
+                            </label>
+                            <div className="pointer-events-none absolute left-full top-0 ml-2 z-50 w-72 bg-dark-surface border border-gold/40 rounded shadow-2xl px-3 py-2.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="text-gold font-display text-xs mb-1">{sp.name}</div>
+                              <div className="text-[10px] font-body text-gray-400 mb-1.5">
+                                {SPELL_LEVEL_ORDINALS[sp.level - 1]}-level {sp.school}
+                                {sp.concentration ? ' · Concentration' : ''}
+                                {sp.duration ? ` · ${sp.duration}` : ''}
+                              </div>
+                              <p className="text-[11px] font-body text-gray-300 leading-relaxed">{sp.description}</p>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="px-5 py-3 border-t border-dark-border flex items-center justify-between">
+                <span className="text-gray-500 font-body text-xs">{prepareSelected.length} spell{prepareSelected.length !== 1 ? 's' : ''} selected</span>
+                <div className="flex gap-2">
+                  <button onClick={() => setPrepareSpellsOpen(false)} className="px-4 py-1.5 bg-dark-card border border-dark-border text-gray-400 rounded font-display text-sm hover:text-white transition-colors">
+                    Cancel
+                  </button>
+                  <button
+                    onClick={submitPreparedSpells}
+                    disabled={prepareSaving}
+                    className="px-4 py-1.5 bg-gold/90 text-dark-bg rounded font-display text-sm hover:bg-gold transition-colors disabled:opacity-50"
+                  >
+                    {prepareSaving ? 'Saving…' : 'Confirm Preparation'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

@@ -32,6 +32,11 @@ export interface CharacterFeatures {
   freeSpells: string[]
   dmFeats: string[]
   customFeats: CustomFeat[]
+  preparedSpells: string[]
+  needsPrepareSpells: boolean
+  maneuvers: string[]
+  superiorityDiceMax: number
+  superiorityDiceRemaining: number
 }
 
 export interface Character {

@@ -56,12 +56,18 @@ func main() {
 		r.With(h.RequireAuth).Put("/characters/{id}/levelup", h.LevelUpCharacter)
 		r.With(h.RequireAuth).Put("/characters/{id}/dm-edit", h.DMEditCharacter)
 		r.With(h.RequireAuth).Put("/characters/{id}/grant-levelup", h.GrantLevelUp)
+		r.With(h.RequireAuth).Post("/characters/{id}/long-rest", h.LongRest)
+		r.With(h.RequireAuth).Post("/characters/{id}/short-rest", h.ShortRest)
+		r.With(h.RequireAuth).Post("/characters/{id}/prepare-spells", h.ConfirmSpellPreparation)
+		r.With(h.RequireAuth).Post("/campaigns/{id}/long-rest", h.CampaignLongRest)
+		r.With(h.RequireAuth).Post("/campaigns/{id}/short-rest", h.CampaignShortRest)
 
 		// Reference data — public
 		r.Get("/feats", h.ListFeats)
 		r.Get("/spells", h.ListSpells)
 		r.Get("/classes", h.ListClasses)
 		r.Get("/races", h.ListRaces)
+		r.Get("/maneuvers", h.ListManeuvers)
 
 		// Campaigns — auth-aware
 		r.With(h.OptionalAuth).Get("/campaigns", h.ListCampaigns)
