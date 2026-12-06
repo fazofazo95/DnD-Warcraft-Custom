@@ -34,6 +34,9 @@ func migrateAll(database *sql.DB) {
 	// Character migrations
 	database.Exec(`ALTER TABLE characters ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`)           //nolint
 	database.Exec(`ALTER TABLE characters ADD COLUMN level_up_granted INTEGER NOT NULL DEFAULT 0`) //nolint
+
+	// Campaign file migrations
+	database.Exec(`ALTER TABLE campaign_files ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 1`) //nolint
 }
 
 func migrateCharacters(database *sql.DB) {

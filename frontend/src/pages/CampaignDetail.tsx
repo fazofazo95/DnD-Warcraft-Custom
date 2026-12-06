@@ -37,12 +37,20 @@ export default function CampaignDetail() {
 
   const [campaignResting, setCampaignResting] = useState(false)
 
-  // File upload
+  // File upload (documents)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
 
   // Image upload
   const imageInputRef = useRef<HTMLInputElement>(null)
+
+  // Picture gallery upload modal
+  const picInputRef = useRef<HTMLInputElement>(null)
+  const [picModalOpen, setPicModalOpen] = useState(false)
+  const [picFile, setPicFile] = useState<File | null>(null)
+  const [picHidden, setPicHidden] = useState(true)
+  const [picUploading, setPicUploading] = useState(false)
+  const [selectedPicId, setSelectedPicId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -169,6 +177,39 @@ export default function CampaignDetail() {
   async function handleDeleteFile(fileId: string) {
     await fetch(`/api/campaigns/${id}/files/${fileId}`, { method: 'DELETE', credentials: 'include' })
     setCampaign(c => c ? { ...c, files: c.files.filter(f => f.id !== fileId) } : c)
+    if (selectedPicId === fileId) setSelectedPicId(null)
+  }
+
+  async function handleToggleVisibility(fileId: string, currentHidden: boolean) {
+    await fetch(`/api/campaigns/${id}/files/${fileId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ hidden: !currentHidden }),
+    })
+    setCampaign(c => c ? {
+      ...c,
+      files: c.files.map(f => f.id === fileId ? { ...f, isHidden: !currentHidden } : f),
+    } : c)
+  }
+
+  async function submitPicUpload() {
+    if (!picFile || !id) return
+    setPicUploading(true)
+    const form = new FormData()
+    form.append('file', picFile)
+    form.append('hidden', picHidden ? 'true' : 'false')
+    const res = await fetch(`/api/campaigns/${id}/files`, { method: 'POST', credentials: 'include', body: form })
+    if (res.ok) {
+      const newFile: CampaignFile = await res.json()
+      setCampaign(c => c ? { ...c, files: [newFile, ...(c.files ?? [])] } : c)
+    } else {
+      alert('Upload failed. Supported types: jpg, png, gif, webp (max 10 MB).')
+    }
+    setPicUploading(false)
+    setPicModalOpen(false)
+    setPicFile(null)
+    setPicHidden(true)
   }
 
   async function handleSaveRestrictions() {
@@ -365,34 +406,239 @@ export default function CampaignDetail() {
 
       {/* Files tab */}
       {tab === 'files' && (
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <p className="text-gray-500 font-body text-sm">Share maps, lore docs, and reference images with your players.</p>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="px-4 py-2 bg-gold text-dark-bg font-display text-sm rounded hover:bg-gold-light transition-colors disabled:opacity-50"
-            >
-              {uploading ? 'Uploading…' : '+ Upload File'}
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt,.md"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
+        <div className="space-y-8">
+          {/* ── Pictures section ───────────────────────────────────────── */}
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-display text-gold text-sm">Pictures</h3>
+                <p className="text-gray-500 font-body text-xs mt-0.5">Maps, art, and reference images. Toggle Hidden/Seen to control player visibility.</p>
+              </div>
+              {(campaign.isCreator || user?.role === 'admin') && (
+                <button
+                  onClick={() => { setPicFile(null); setPicHidden(true); setPicModalOpen(true) }}
+                  className="px-4 py-2 bg-gold text-dark-bg font-display text-sm rounded hover:bg-gold-light transition-colors"
+                >
+                  + Upload Picture
+                </button>
+              )}
+            </div>
+
+            {(() => {
+              const pics = (campaign.files ?? []).filter(f => f.fileType === 'image')
+              if (pics.length === 0) return (
+                <div className="text-center py-8 text-gray-600 font-body text-sm border border-dashed border-dark-border rounded-lg">
+                  No pictures uploaded yet.
+                </div>
+              )
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {pics.map(pic => {
+                    const isSelected = selectedPicId === pic.id
+                    const isCreator = campaign.isCreator || user?.role === 'admin'
+                    return (
+                      <div
+                        key={pic.id}
+                        className={`relative group rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                          isSelected ? 'border-gold' : 'border-dark-border hover:border-gold/40'
+                        }`}
+                        onClick={() => setSelectedPicId(isSelected ? null : pic.id)}
+                      >
+                        <div className="aspect-square bg-dark-card">
+                          <img
+                            src={pic.filePath}
+                            alt={pic.filename}
+                            className={`w-full h-full object-cover transition-opacity ${pic.isHidden ? 'opacity-50' : 'opacity-100'}`}
+                          />
+                        </div>
+                        {/* Visibility badge */}
+                        <div className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-display ${
+                          pic.isHidden
+                            ? 'bg-black/70 text-gray-400 border border-gray-600/40'
+                            : 'bg-black/70 text-green-400 border border-green-600/40'
+                        }`}>
+                          {pic.isHidden ? 'Hidden' : 'Seen'}
+                        </div>
+                        {/* Hover filename */}
+                        <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent px-2 py-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <p className="text-white text-[10px] font-body truncate">{pic.filename}</p>
+                        </div>
+                        {/* Selected controls overlay */}
+                        {isSelected && isCreator && (
+                          <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-2 p-2">
+                            <button
+                              onClick={e => { e.stopPropagation(); handleToggleVisibility(pic.id, pic.isHidden) }}
+                              className={`w-full px-3 py-1.5 rounded font-display text-xs transition-colors ${
+                                pic.isHidden
+                                  ? 'bg-green-800/60 border border-green-500/60 text-green-300 hover:bg-green-800'
+                                  : 'bg-gray-800/60 border border-gray-500/60 text-gray-300 hover:bg-gray-800'
+                              }`}
+                            >
+                              {pic.isHidden ? '👁 Make Seen' : '🙈 Make Hidden'}
+                            </button>
+                            <a
+                              href={pic.filePath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              className="w-full px-3 py-1.5 rounded font-display text-xs text-center bg-dark-card/80 border border-dark-border text-gray-300 hover:text-white transition-colors"
+                            >
+                              Open Full Size
+                            </a>
+                            <button
+                              onClick={e => { e.stopPropagation(); handleDeleteFile(pic.id) }}
+                              className="w-full px-3 py-1.5 rounded font-display text-xs bg-crimson/20 border border-crimson/40 text-crimson-light hover:bg-crimson/40 transition-colors"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
+                        {/* Non-creator: just open */}
+                        {isSelected && !isCreator && (
+                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                            <a
+                              href={pic.filePath}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={e => e.stopPropagation()}
+                              className="px-4 py-2 rounded font-display text-xs bg-dark-surface border border-dark-border text-gray-200 hover:text-white transition-colors"
+                            >
+                              Open Full Size
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()}
           </div>
 
-          {(!campaign.files || campaign.files.length === 0) ? (
-            <div className="text-center py-12 text-gray-600 font-body">
-              No files uploaded yet. Share maps, lore, or reference docs with your players.
+          {/* ── Documents section ───────────────────────────────────────── */}
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-display text-gold text-sm">Documents</h3>
+                <p className="text-gray-500 font-body text-xs mt-0.5">PDFs, text files, and other references.</p>
+              </div>
+              {(campaign.isCreator || user?.role === 'admin') && (
+                <>
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    className="px-4 py-2 bg-dark-card border border-dark-border text-gray-300 font-display text-sm rounded hover:border-gold/40 hover:text-gold transition-colors disabled:opacity-50"
+                  >
+                    {uploading ? 'Uploading…' : '+ Upload Document'}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.md"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </>
+              )}
             </div>
-          ) : (
-            <div className="space-y-2">
-              {campaign.files.map(file => (
-                <FileRow key={file.id} file={file} onDelete={() => handleDeleteFile(file.id)} />
-              ))}
+
+            {(() => {
+              const docs = (campaign.files ?? []).filter(f => f.fileType !== 'image')
+              if (docs.length === 0) return (
+                <div className="text-center py-8 text-gray-600 font-body text-sm border border-dashed border-dark-border rounded-lg">
+                  No documents uploaded yet.
+                </div>
+              )
+              return (
+                <div className="space-y-2">
+                  {docs.map(file => (
+                    <FileRow key={file.id} file={file} onDelete={() => handleDeleteFile(file.id)} />
+                  ))}
+                </div>
+              )
+            })()}
+          </div>
+
+          {/* ── Picture upload modal ─────────────────────────────────────── */}
+          {picModalOpen && (
+            <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setPicModalOpen(false)}>
+              <div className="bg-dark-surface border border-dark-border rounded-lg shadow-2xl w-full max-w-sm" onClick={e => e.stopPropagation()}>
+                <div className="px-5 py-4 border-b border-dark-border flex items-center justify-between">
+                  <h2 className="font-display text-white">Upload Picture</h2>
+                  <button onClick={() => setPicModalOpen(false)} className="text-gray-500 hover:text-white text-xl leading-none">×</button>
+                </div>
+                <div className="p-5 space-y-4">
+                  {/* File picker */}
+                  <div>
+                    <label className="block text-gray-400 font-display text-xs uppercase tracking-wide mb-2">Image File</label>
+                    <div
+                      className="border-2 border-dashed border-dark-border rounded-lg p-6 text-center cursor-pointer hover:border-gold/40 transition-colors"
+                      onClick={() => picInputRef.current?.click()}
+                    >
+                      {picFile ? (
+                        <div>
+                          <p className="text-white font-display text-sm truncate">{picFile.name}</p>
+                          <p className="text-gray-500 font-body text-xs mt-0.5">{(picFile.size / 1024).toFixed(0)} KB — click to change</p>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="text-gray-500 font-body text-sm">Click to select an image</p>
+                          <p className="text-gray-700 font-body text-xs mt-1">JPG, PNG, GIF, WebP · max 10 MB</p>
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      ref={picInputRef}
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.gif,.webp"
+                      className="hidden"
+                      onChange={e => { const f = e.target.files?.[0]; if (f) setPicFile(f); e.target.value = '' }}
+                    />
+                  </div>
+
+                  {/* Hidden / Seen toggle */}
+                  <div>
+                    <label className="block text-gray-400 font-display text-xs uppercase tracking-wide mb-2">Visibility</label>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setPicHidden(true)}
+                        className={`flex-1 py-2 rounded border font-display text-sm transition-colors ${
+                          picHidden
+                            ? 'border-gray-500 bg-gray-800/60 text-gray-200'
+                            : 'border-dark-border text-gray-500 hover:border-gray-500'
+                        }`}
+                      >
+                        🙈 Hidden
+                      </button>
+                      <button
+                        onClick={() => setPicHidden(false)}
+                        className={`flex-1 py-2 rounded border font-display text-sm transition-colors ${
+                          !picHidden
+                            ? 'border-green-500 bg-green-900/40 text-green-300'
+                            : 'border-dark-border text-gray-500 hover:border-green-600/40'
+                        }`}
+                      >
+                        👁 Seen
+                      </button>
+                    </div>
+                    <p className="text-gray-600 font-body text-xs mt-1.5">
+                      {picHidden ? 'Only you (the DM) can see Hidden pictures.' : 'Seen pictures are visible to all players in the campaign.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="px-5 py-3 border-t border-dark-border flex gap-2 justify-end">
+                  <button onClick={() => setPicModalOpen(false)} className="px-4 py-1.5 bg-dark-card border border-dark-border text-gray-400 rounded font-display text-sm hover:text-white transition-colors">
+                    Cancel
+                  </button>
+                  <button
+                    disabled={!picFile || picUploading}
+                    onClick={submitPicUpload}
+                    className="px-4 py-1.5 bg-gold text-dark-bg rounded font-display text-sm hover:bg-gold-light transition-colors disabled:opacity-50"
+                  >
+                    {picUploading ? 'Uploading…' : 'Upload'}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>

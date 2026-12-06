@@ -36,5 +36,6 @@ export interface CampaignFile {
   filename: string
   fileType: string
   filePath: string
+  isHidden: boolean
   createdAt?: string
 }

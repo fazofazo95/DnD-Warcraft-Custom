@@ -77,6 +77,7 @@ func main() {
 		r.With(h.OptionalAuth).Post("/campaigns/{id}/image", h.UploadCampaignImage)
 		r.With(h.OptionalAuth).Post("/campaigns/{id}/files", h.UploadCampaignFile)
 		r.With(h.OptionalAuth).Delete("/campaigns/{id}/files/{fileId}", h.DeleteCampaignFile)
+		r.With(h.OptionalAuth).Patch("/campaigns/{id}/files/{fileId}", h.UpdateCampaignFileVisibility)
 		r.With(h.OptionalAuth).Put("/campaigns/{id}/restrictions", h.UpdateCampaignRestrictions)
 		r.With(h.OptionalAuth).Get("/campaigns/{id}/characters", h.ListCampaignCharacters)
 

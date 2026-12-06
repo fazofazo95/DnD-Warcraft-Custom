@@ -164,13 +164,15 @@ func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fileRows, err := h.db.Query(`SELECT id, campaign_id, filename, file_type, file_path, created_at FROM campaign_files WHERE campaign_id = ? ORDER BY created_at DESC`, id)
+	fileRows, err := h.db.Query(`SELECT id, campaign_id, filename, file_type, file_path, is_hidden, created_at FROM campaign_files WHERE campaign_id = ? ORDER BY created_at DESC`, id)
 	c.Files = []models.CampaignFile{}
 	if err == nil {
 		defer fileRows.Close()
 		for fileRows.Next() {
 			var f models.CampaignFile
-			fileRows.Scan(&f.ID, &f.CampaignID, &f.Filename, &f.FileType, &f.FilePath, &f.CreatedAt) //nolint
+			var isHidden int
+			fileRows.Scan(&f.ID, &f.CampaignID, &f.Filename, &f.FileType, &f.FilePath, &isHidden, &f.CreatedAt) //nolint
+			f.IsHidden = isHidden == 1
 			c.Files = append(c.Files, f)
 		}
 	}
@@ -380,6 +382,12 @@ func (h *Handler) UploadCampaignFile(w http.ResponseWriter, r *http.Request) {
 		fileType = "pdf"
 	}
 
+	// hidden=true by default; pass hidden=false to make visible
+	isHidden := 1
+	if r.FormValue("hidden") == "false" {
+		isHidden = 0
+	}
+
 	fileID := uuid.New().String()
 	dir := filepath.Join("uploads", "campaigns", id, "files")
 	os.MkdirAll(dir, 0755) //nolint
@@ -394,8 +402,8 @@ func (h *Handler) UploadCampaignFile(w http.ResponseWriter, r *http.Request) {
 	io.Copy(dst, file) //nolint
 
 	urlPath := fmt.Sprintf("/uploads/campaigns/%s/files/%s", id, saveName)
-	h.db.Exec(`INSERT INTO campaign_files (id, campaign_id, filename, file_type, file_path) VALUES (?, ?, ?, ?, ?)`,
-		fileID, id, header.Filename, fileType, urlPath) //nolint
+	h.db.Exec(`INSERT INTO campaign_files (id, campaign_id, filename, file_type, file_path, is_hidden) VALUES (?, ?, ?, ?, ?, ?)`,
+		fileID, id, header.Filename, fileType, urlPath, isHidden) //nolint
 
 	cf := models.CampaignFile{
 		ID:         fileID,
@@ -403,6 +411,7 @@ func (h *Handler) UploadCampaignFile(w http.ResponseWriter, r *http.Request) {
 		Filename:   header.Filename,
 		FileType:   fileType,
 		FilePath:   urlPath,
+		IsHidden:   isHidden == 1,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -447,6 +456,26 @@ func (h *Handler) UpdateCampaignRestrictions(w http.ResponseWriter, r *http.Requ
 			uuid.New().String(), id, race) //nolint
 	}
 
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) UpdateCampaignFileVisibility(w http.ResponseWriter, r *http.Request) {
+	campaignID := chi.URLParam(r, "id")
+	fileID := chi.URLParam(r, "fileId")
+
+	var payload struct {
+		Hidden bool `json:"hidden"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	isHidden := 0
+	if payload.Hidden {
+		isHidden = 1
+	}
+	h.db.Exec("UPDATE campaign_files SET is_hidden = ? WHERE id = ? AND campaign_id = ?", isHidden, fileID, campaignID) //nolint
 	w.WriteHeader(http.StatusNoContent)
 }
 

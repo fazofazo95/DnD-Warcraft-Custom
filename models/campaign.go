@@ -38,5 +38,6 @@ type CampaignFile struct {
 	Filename   string `json:"filename"`
 	FileType   string `json:"fileType"`
 	FilePath   string `json:"filePath"`
+	IsHidden   bool   `json:"isHidden"`
 	CreatedAt  string `json:"createdAt,omitempty"`
 }
