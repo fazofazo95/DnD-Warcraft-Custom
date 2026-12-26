@@ -183,6 +183,129 @@ Maul (via Bestial Fury). Target: DC 14 STR save or Prone. If prone, Misha makes 
 			isBoss: true,
 		},
 
+		// ── Worgen & Undead (Lv4 Encounter) ──────────────────────────────────
+		{
+			id: "seed-worgen-standard", name: "Worgen", cr: "1", typeName: "Humanoid (Worgen)",
+			speed: "35 ft.", maxHp: 22, ac: 13,
+			strS: 16, dexS: 15, conS: 14, intS: 8, wisS: 11, chaS: 8,
+			saveBonuses: `{}`,
+			attacks: `[
+				{"name":"Claws","toHit":5,"damage":"2d4+3","damageType":"slashing","notes":"DC 12 STR or knocked prone"},
+				{"name":"Bite","toHit":5,"damage":"1d6+3","damageType":"piercing"}
+			]`,
+			features: `TRAITS
+Pack Tactics. The worgen has advantage on attack rolls against a creature if at least one ally is within 5 ft. of the creature and not incapacitated.
+Darkvision 60 ft.
+
+ACTIONS
+Multiattack. The worgen makes one Claws attack and one Bite attack.
+Claws. Melee Weapon Attack: +5 to hit, reach 5 ft. Hit: 8 (2d4+3) slashing. Target: DC 12 STR save or knocked prone.
+Bite. Melee Weapon Attack: +5 to hit, reach 5 ft. Hit: 7 (1d6+3) piercing.
+
+BONUS ACTIONS
+Darkflight. The worgen moves up to its speed without provoking opportunity attacks.`,
+			isBoss: false,
+		},
+		{
+			id: "seed-undead-ghoul", name: "Undead Ghoul", cr: "1", typeName: "Undead",
+			speed: "30 ft.", maxHp: 22, ac: 12,
+			strS: 13, dexS: 15, conS: 10, intS: 7, wisS: 10, chaS: 6,
+			saveBonuses: `{}`,
+			attacks: `[
+				{"name":"Claws","toHit":4,"damage":"2d4+2","damageType":"slashing","notes":"DC 10 CON or Paralyzed until end of its next turn"},
+				{"name":"Bite","toHit":4,"damage":"2d6+2","damageType":"piercing","notes":"+2d6 piercing vs prone or incapacitated target"}
+			]`,
+			features: `TRAITS
+Undead. Immune to poison damage, the poisoned condition, charmed, and exhaustion. Darkvision 60 ft.
+Undead Fortitude (1/Day). When damage reduces the ghoul to 0 HP, it makes a CON save (DC = 5 + damage dealt), unless the damage is radiant or from a critical hit. On success, it drops to 1 HP instead.
+
+ACTIONS
+Claws. Melee Weapon Attack: +4 to hit, reach 5 ft. Hit: 7 (2d4+2) slashing. Target: DC 10 CON save or Paralyzed until end of its next turn.
+Bite. Melee Weapon Attack: +4 to hit, reach 5 ft. Hit: 9 (2d6+2) piercing. If the target is prone or incapacitated, the attack deals an extra 7 (2d6) piercing damage.`,
+			isBoss: false,
+		},
+		{
+			id: "seed-withered-specter", name: "Withered Specter", cr: "2", typeName: "Undead",
+			speed: "0 ft., fly 50 ft. (hover)", maxHp: 28, ac: 12,
+			strS: 1, dexS: 14, conS: 11, intS: 10, wisS: 10, chaS: 11,
+			saveBonuses: `{}`,
+			attacks: `[
+				{"name":"Life Drain","toHit":4,"damage":"3d6","damageType":"necrotic","notes":"DC 10 CON or HP max reduced by damage; specter regains HP equal to half damage dealt"}
+			]`,
+			features: `TRAITS
+Incorporeal Movement. The specter can move through creatures and objects as if they were difficult terrain. It takes 5 (1d10) force damage if it ends its turn inside an object.
+Sunlight Sensitivity. The specter has disadvantage on attack rolls and Perception checks in direct sunlight.
+Damage Resistances: Acid, fire, lightning, thunder; bludgeoning, piercing, and slashing from nonmagical attacks.
+Damage Immunities: Cold, necrotic, poison.
+Condition Immunities: Exhaustion, frightened, grappled, paralyzed, petrified, poisoned, prone, restrained.
+
+ACTIONS
+Life Drain. Melee Spell Attack: +4 to hit, reach 5 ft. Hit: 10 (3d6) necrotic. Target: DC 10 CON save or its HP maximum is reduced by the damage dealt until it finishes a Long Rest. The specter regains HP equal to half the damage dealt. The target dies if its HP maximum is reduced to 0.`,
+			isBoss: false,
+		},
+		{
+			id: "seed-moonmaw-boss", name: "Moonmaw", cr: "5", typeName: "Humanoid (Worgen)",
+			speed: "40 ft.", maxHp: 95, ac: 15,
+			strS: 20, dexS: 16, conS: 18, intS: 10, wisS: 13, chaS: 14,
+			saveBonuses: `{"str":7,"con":6,"wis":3}`,
+			attacks: `[
+				{"name":"Claws + Bite (Multiattack)","toHit":7,"damage":"2d6+5","damageType":"slashing","notes":"Claws: 2d6+5 slashing; Bite: 2d8+5 piercing, DC 15 STR or Grappled (escape DC 15)"},
+				{"name":"Savage Leap","toHit":0,"damage":"3d10+5","damageType":"bludgeoning","notes":"Recharge 5–6; leap up to 20 ft., DC 15 STR or knocked prone + free Claw attack; half damage on success"}
+			]`,
+			features: `TRAITS
+Legendary Resistance (1/Day). When Moonmaw fails a saving throw, it can choose to succeed instead.
+Pack Leader. Allied worgen and beasts within 30 ft. have advantage on attack rolls against creatures Moonmaw can see.
+Relentless (1/Combat). When damage would reduce Moonmaw to 0 HP, DC 14 CON save → drop to 1 HP instead.
+Darkvision 60 ft.
+
+ACTIONS
+Multiattack. Moonmaw makes one Claws attack and one Bite attack.
+Claws. Melee Weapon Attack: +7 to hit, reach 5 ft. Hit: 12 (2d6+5) slashing.
+Bite. Melee Weapon Attack: +7 to hit, reach 5 ft. Hit: 14 (2d8+5) piercing. Target: DC 15 STR save or Grappled (escape DC 15).
+Savage Leap (Recharge 5–6). Moonmaw leaps up to 20 ft. toward a target. That target makes a DC 15 STR save. Fail: 21 (3d10+5) bludgeoning + knocked prone. Success: half damage only. Moonmaw then makes one free Claw attack against the target.
+
+BONUS ACTIONS
+Darkflight. Moonmaw moves up to its speed without provoking opportunity attacks.
+Howl (1/Day). All creatures within 30 ft. that can hear Moonmaw must make a DC 13 WIS save or be Frightened of Moonmaw until the end of their next turn.
+
+REACTIONS
+Feral Counter. When Moonmaw takes damage from a melee attack, it makes one Claw attack against the attacker (if within 5 ft.).`,
+			isBoss: true,
+		},
+		{
+			id: "seed-plaguebringer-hallorn", name: "PlagueBringer Hallorn", cr: "5", typeName: "Humanoid (Human)",
+			speed: "30 ft.", maxHp: 82, ac: 13,
+			strS: 10, dexS: 14, conS: 14, intS: 17, wisS: 13, chaS: 11,
+			saveBonuses: `{"int":6,"wis":4,"con":5}`,
+			attacks: `[
+				{"name":"Chill Touch","toHit":6,"damage":"2d8","damageType":"necrotic","notes":"range 120 ft.; target cannot regain HP until start of Hallorn's next turn"},
+				{"name":"Inflict Wounds (1st)","toHit":6,"damage":"3d10","damageType":"necrotic","notes":"melee; upcast: +1d10 per slot level above 1st"},
+				{"name":"Vampiric Touch (3rd, Conc.)","toHit":6,"damage":"3d6","damageType":"necrotic","notes":"melee; Hallorn regains HP equal to half damage; re-use each turn as action"}
+			]`,
+			features: `TRAITS
+Legendary Resistance (1/Day). When Hallorn fails a saving throw, he can choose to succeed instead.
+Spellcasting. 7th-level caster. INT-based (spell save DC 14, +6 to hit).
+  Cantrips (at will): Chill Touch, Poison Spray (1d12 poison, DC 14 CON)
+  1st level (4 slots): Inflict Wounds, Ray of Sickness, False Life
+  2nd level (3 slots): Ray of Enfeeblement, Blindness/Deafness, Web
+  3rd level (2 slots): Animate Dead, Fear, Vampiric Touch
+Undead Thralls. At the start of combat, two Undead Ghouls are already animated under Hallorn's control. If both are destroyed, Hallorn can use Animate Dead (3rd-level slot) to raise new ones from nearby corpses.
+Plague Aura. Any creature that starts its turn within 5 ft. of Hallorn must make a DC 13 CON save or take 3 (1d6) poison damage.
+
+ACTIONS
+Multiattack. Hallorn uses Chill Touch and casts one spell, or uses Vampiric Touch twice (while concentrating).
+Chill Touch. Ranged Spell Attack: +6 to hit, range 120 ft. Hit: 9 (2d8) necrotic. Target cannot regain HP until start of Hallorn's next turn.
+Inflict Wounds (1st-level slot). Melee Spell Attack: +6 to hit, reach 5 ft. Hit: 16 (3d10) necrotic. 2nd-level: 4d10. 3rd-level: 5d10.
+Ray of Sickness (1st-level slot). Ranged Spell Attack: +6 to hit, range 60 ft. Hit: 9 (2d8) poison. Target: DC 14 CON save or Poisoned until end of its next turn.
+Fear (3rd-level slot). 30-ft. cone. DC 14 WIS save or Frightened for 1 minute (must use movement to get as far away as possible; repeat save at end of each turn).
+Vampiric Touch (3rd-level slot, Concentration). Melee Spell Attack: +6 to hit, reach 5 ft. Hit: 10 (3d6) necrotic. Hallorn regains HP equal to half the damage dealt. While concentrating, can re-cast as an action each turn.
+Animate Dead (3rd-level slot). Hallorn animates up to 2 Undead Ghouls from nearby corpses within 10 ft.
+
+BONUS ACTIONS
+Dark Bargain (1/Day). Hallorn loses 15 HP and a friendly undead within 30 ft. regains 15 HP.`,
+			isBoss: true,
+		},
+
 		// ── Infinite Dragonflight ──────────────────────────────────────────────
 		{
 			id: "seed-infinite-whelp", name: "Infinite Whelp", cr: "1/2", typeName: "Small Dragon",
