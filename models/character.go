@@ -1,18 +1,79 @@
 package models
 
+type ExtraDamageEntry struct {
+	Dice    string `json:"dice,omitempty"`
+	Flat    *int   `json:"flat,omitempty"`
+	Type    string `json:"type"`
+	Scaling string `json:"scaling,omitempty"`
+}
+
+type CustomWeaponDef struct {
+	DamageDice   string             `json:"damageDice"`
+	DamageType   string             `json:"damageType"`
+	Category     string             `json:"category"`
+	Tags         []string           `json:"tags"`
+	EnchantBonus int                `json:"enchantBonus"`
+	ExtraDamage  []ExtraDamageEntry `json:"extraDamage"`
+}
+
+type CustomArmorDef struct {
+	BaseAC       int            `json:"baseAC"`
+	Category     string         `json:"category"`
+	ExtraAC      int            `json:"extraAC"`
+	SaveBonuses  map[string]int `json:"saveBonuses,omitempty"`
+	SkillBonuses map[string]int `json:"skillBonuses,omitempty"`
+	StatBonuses  map[string]int `json:"statBonuses,omitempty"`
+}
+
+type CustomSlotItemDef struct {
+	ACBonus      int            `json:"acBonus"`
+	ArmorType    string         `json:"armorType,omitempty"`
+	SaveBonuses  map[string]int `json:"saveBonuses,omitempty"`
+	SkillBonuses map[string]int `json:"skillBonuses,omitempty"`
+	AtkBonus     int            `json:"atkBonus"`
+	DmgBonus     int            `json:"dmgBonus"`
+	StatBonuses  map[string]int `json:"statBonuses,omitempty"`
+	SetStats     map[string]int `json:"setStats,omitempty"`
+	SpellSlots   map[string]int `json:"spellSlots,omitempty"`
+	SpellAtkBonus int           `json:"spellAtkBonus"`
+	SpellDcBonus  int           `json:"spellDcBonus"`
+}
+
 type InventoryItem struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	ItemType    string `json:"itemType"` // "weapon", "armor", "shield", "consumable", "misc"
-	RefID       string `json:"refId,omitempty"`
-	SlotKey     string `json:"slotKey,omitempty"`
-	Quantity    int    `json:"quantity"`
-	Description string `json:"description,omitempty"`
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	ItemType       string             `json:"itemType"`
+	RefID          string             `json:"refId,omitempty"`
+	SlotKey        string             `json:"slotKey,omitempty"`
+	Quantity       int                `json:"quantity"`
+	Description    string             `json:"description,omitempty"`
+	CustomWeapon   *CustomWeaponDef   `json:"customWeapon,omitempty"`
+	CustomArmor    *CustomArmorDef    `json:"customArmor,omitempty"`
+	CustomSlotItem *CustomSlotItemDef `json:"customSlotItem,omitempty"`
 }
 
 type CustomFeat struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+}
+
+type CustomSpell struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Level         int    `json:"level"`
+	School        string `json:"school"`
+	CastingTime   string `json:"castingTime"`
+	Range         string `json:"range"`
+	Duration      string `json:"duration"`
+	Concentration bool   `json:"concentration"`
+	Description   string `json:"description"`
+}
+
+type PrimalCompanion struct {
+	BeastType  string `json:"beastType"`  // "land", "sea", "sky"
+	Name       string `json:"name"`
+	AnimalType string `json:"animalType"` // e.g. "Wolf", "Giant Sea Horse", "Giant Eagle"
+	CurrentHP  int    `json:"currentHp"`
 }
 
 type CharacterFeatures struct {
@@ -30,6 +91,8 @@ type CharacterFeatures struct {
 	Maneuvers          []string          `json:"maneuvers"`
 	SuperiorityDiceMax int               `json:"superiorityDiceMax"`
 	SuperiorityDiceRemaining int         `json:"superiorityDiceRemaining"`
+	PrimalCompanion    *PrimalCompanion  `json:"primalCompanion,omitempty"`
+	CustomSpells       []CustomSpell     `json:"customSpells"`
 }
 
 type Character struct {

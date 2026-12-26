@@ -3,8 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import type { Campaign, CampaignFile, CampaignJoinRequest } from '../types/campaign'
 import type { Character } from '../types/character'
 import { useAuth } from '../contexts/AuthContext'
+import CampaignBattle from '../components/CampaignBattle'
+import CampaignArchive from '../components/CampaignArchive'
 
-type Tab = 'characters' | 'files' | 'restrictions' | 'notifications'
+type Tab = 'characters' | 'files' | 'restrictions' | 'notifications' | 'battle' | 'archive'
 
 interface SSEEvent {
   type: 'join_request' | 'join_approved' | 'join_rejected'
@@ -338,21 +340,43 @@ export default function CampaignDetail() {
           </button>
         ))}
         {(campaign.isCreator || user?.role === 'admin') && (
-          <button
-            onClick={() => setTab('notifications')}
-            className={`px-4 py-2.5 font-display text-sm transition-colors border-b-2 -mb-px flex items-center gap-1.5 ${
-              tab === 'notifications'
-                ? 'border-gold text-gold'
-                : 'border-transparent text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            Notifications
-            {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length > 0 && (
-              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gold text-dark-bg font-display text-[10px]">
-                {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length}
-              </span>
-            )}
-          </button>
+          <>
+            <button
+              onClick={() => setTab('battle')}
+              className={`px-4 py-2.5 font-display text-sm transition-colors border-b-2 -mb-px ${
+                tab === 'battle'
+                  ? 'border-crimson text-crimson-light'
+                  : 'border-transparent text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              ⚔ Battle
+            </button>
+            <button
+              onClick={() => setTab('archive')}
+              className={`px-4 py-2.5 font-display text-sm transition-colors border-b-2 -mb-px ${
+                tab === 'archive'
+                  ? 'border-gold text-gold'
+                  : 'border-transparent text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              Archive
+            </button>
+            <button
+              onClick={() => setTab('notifications')}
+              className={`px-4 py-2.5 font-display text-sm transition-colors border-b-2 -mb-px flex items-center gap-1.5 ${
+                tab === 'notifications'
+                  ? 'border-gold text-gold'
+                  : 'border-transparent text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              Notifications
+              {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length > 0 && (
+                <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gold text-dark-bg font-display text-[10px]">
+                  {(campaign.joinRequests ?? []).filter(r => r.status === 'pending').length}
+                </span>
+              )}
+            </button>
+          </>
         )}
       </div>
 
@@ -642,6 +666,16 @@ export default function CampaignDetail() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Battle tab */}
+      {tab === 'battle' && id && (
+        <CampaignBattle campaignId={id} characters={characters} />
+      )}
+
+      {/* Archive tab — creator only */}
+      {tab === 'archive' && id && (campaign.isCreator || user?.role === 'admin') && (
+        <CampaignArchive campaignId={id} />
       )}
 
       {/* Restrictions tab */}

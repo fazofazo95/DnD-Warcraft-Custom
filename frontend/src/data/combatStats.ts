@@ -1,6 +1,6 @@
 import { WEAPONS, WEAPON_PROF, customWeaponToWeaponOption } from './equipment'
 import { SPELLCASTING_ABILITY } from './classes'
-import type { EquipmentSlots, WeaponOption } from './equipment'
+import type { EquipmentSlots, WeaponOption, EquipmentBonuses } from './equipment'
 import type { Character, InventoryItem, CustomWeaponDef } from '../types/character'
 
 function modNum(score: number) { return Math.floor((score - 10) / 2) }
@@ -72,9 +72,11 @@ function buildExtraDamageStr(customDef: CustomWeaponDef, character: Character): 
   return extra
 }
 
-export function getCombatStats(character: Character, slots: EquipmentSlots, inventory?: InventoryItem[]): CombatStats {
+export function getCombatStats(character: Character, slots: EquipmentSlots, inventory?: InventoryItem[], equipBonuses?: EquipmentBonuses): CombatStats {
   const str = character.str, dex = character.dex
   const prof = character.proficiencyBonus
+  const globalAtkBonus = equipBonuses?.atkBonus ?? 0
+  const globalDmgBonus = equipBonuses?.dmgBonus ?? 0
   const fightingStyles = character.characterFeatures?.fightingStyles ?? {}
   const hasTWF = Object.values(fightingStyles).includes('Two-Weapon Fighting')
   const hasDueling = Object.values(fightingStyles).includes('Dueling')
@@ -103,7 +105,7 @@ export function getCombatStats(character: Character, slots: EquipmentSlots, inve
       }
 
       const profBonus = isProficientWithWeapon(meleeId, character, inventory) ? prof : 0
-      const atkBonus = abilityMod + profBonus + enchantBonus
+      const atkBonus = abilityMod + profBonus + enchantBonus + globalAtkBonus
 
       const offhandResolved = offhandId && offhandId !== 'shield' ? resolveWeapon(offhandId, inventory) : null
       const offhandWeapon = offhandResolved?.w ?? null
@@ -115,7 +117,7 @@ export function getCombatStats(character: Character, slots: EquipmentSlots, inve
         damageDice = parseDamage(w.damage).dice
       }
       const dmgType = parseDamage(w.damage).type
-      let dmgBonus = abilityMod + enchantBonus
+      let dmgBonus = abilityMod + enchantBonus + globalDmgBonus
 
       if (hasDueling && !isTwoHanded && !offhandWeapon && !useVersatile) {
         dmgBonus += 2
@@ -142,32 +144,49 @@ export function getCombatStats(character: Character, slots: EquipmentSlots, inve
   // ── Offhand weapon (dual wield) ───────────────────────────────────────────
   if (offhandId && offhandId !== 'shield') {
     const resolved = resolveWeapon(offhandId, inventory)
-    if (resolved?.w.tags.includes('Light')) {
+    if (resolved) {
       const { w, customDef } = resolved
-      const isFinesse = w.tags.includes('Finesse')
-      const enchantBonus = customDef?.enchantBonus ?? 0
+      const allFeats = [
+        character.feat, character.feat2,
+        ...(character.characterFeatures?.levelFeats ?? []),
+        ...(character.characterFeatures?.dmFeats ?? []),
+      ].filter(Boolean)
+      const hasDualWielder = allFeats.includes('Dual Wielder')
+      const isEligible = w.tags.includes('Light') || (!w.tags.includes('Two-Handed') && hasDualWielder)
 
-      let abilityMod = modNum(str)
-      let abilityLabel = 'STR'
-      if (isFinesse && modNum(dex) > modNum(str)) {
-        abilityMod = modNum(dex); abilityLabel = 'DEX'
+      if (isEligible) {
+        const isFinesse = w.tags.includes('Finesse')
+        const enchantBonus = customDef?.enchantBonus ?? 0
+
+        let abilityMod = modNum(str)
+        let abilityLabel = 'STR'
+        if (isFinesse && modNum(dex) > modNum(str)) {
+          abilityMod = modNum(dex); abilityLabel = 'DEX'
+        }
+
+        const profBonus = isProficientWithWeapon(offhandId, character, inventory) ? prof : 0
+        const atkBonus = abilityMod + profBonus + enchantBonus + globalAtkBonus
+        const dmgBonus = (hasTWF ? abilityMod : 0) + enchantBonus + globalDmgBonus
+        const { dice: damageDice, type: dmgType } = parseDamage(w.damage)
+
+        const notes: string[] = [
+          'off-hand',
+          hasTWF ? '+ability mod (TWF)' : 'no ability mod',
+          ...(abilityLabel === 'DEX' ? ['finesse → DEX'] : []),
+          ...(enchantBonus > 0 ? [`+${enchantBonus} enchanted`] : []),
+          ...(!w.tags.includes('Light') && hasDualWielder ? ['Dual Wielder'] : []),
+        ]
+
+        let dmgStr = `${damageDice} ${fmtBonus(dmgBonus)} ${dmgType}`
+        if (customDef?.extraDamage?.length) dmgStr += buildExtraDamageStr(customDef, character)
+
+        weaponLines.push({
+          label: `${w.name} (Off-hand)`,
+          attack: `1d20 ${fmtBonus(atkBonus)}`,
+          damage: dmgStr,
+          note: notes.join(', '),
+        })
       }
-
-      const profBonus = isProficientWithWeapon(offhandId, character, inventory) ? prof : 0
-      const atkBonus = abilityMod + profBonus + enchantBonus
-      const dmgBonus = (hasTWF ? abilityMod : 0) + enchantBonus
-      const { dice: damageDice, type: dmgType } = parseDamage(w.damage)
-      const notes = ['off-hand', ...(abilityLabel === 'DEX' ? ['finesse → DEX'] : []), ...(enchantBonus > 0 ? [`+${enchantBonus} enchanted`] : [])]
-
-      let dmgStr = `${damageDice} ${fmtBonus(dmgBonus)} ${dmgType}`
-      if (customDef?.extraDamage?.length) dmgStr += buildExtraDamageStr(customDef, character)
-
-      weaponLines.push({
-        label: `${w.name} (Off-hand)`,
-        attack: `1d20 ${fmtBonus(atkBonus)}`,
-        damage: dmgStr,
-        note: notes.join(', '),
-      })
     }
   }
 
@@ -186,9 +205,9 @@ export function getCombatStats(character: Character, slots: EquipmentSlots, inve
       }
 
       const profBonus = isProficientWithWeapon(rangedId, character, inventory) ? prof : 0
-      const atkBonus = abilityMod + profBonus + enchantBonus
+      const atkBonus = abilityMod + profBonus + enchantBonus + globalAtkBonus
       const { dice: damageDice, type: dmgType } = parseDamage(w.damage)
-      const dmgBonus = abilityMod + enchantBonus
+      const dmgBonus = abilityMod + enchantBonus + globalDmgBonus
 
       let dmgStr = `${damageDice} ${fmtBonus(dmgBonus)} ${dmgType}`
       if (customDef?.extraDamage?.length) dmgStr += buildExtraDamageStr(customDef, character)
@@ -213,9 +232,9 @@ export function getCombatStats(character: Character, slots: EquipmentSlots, inve
   let spellAbilityLabel: string | undefined
   if (spellAbilityKey) {
     const spellMod = modNum(character[spellAbilityKey] as number)
-    const spellAtkBonus = spellMod + prof
+    const spellAtkBonus = spellMod + prof + (equipBonuses?.spellAtkBonus ?? 0)
     spellAttack = fmtBonus(spellAtkBonus)
-    spellSaveDC = 8 + spellMod + prof
+    spellSaveDC = 8 + spellMod + prof + (equipBonuses?.spellDcBonus ?? 0)
     spellAbilityLabel = spellAbilityKey.toUpperCase()
   }
 

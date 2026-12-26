@@ -24,6 +24,9 @@ func Init(path string) (*sql.DB, error) {
 	if err := SeedManeuvers(database); err != nil {
 		return nil, err
 	}
+	if err := SeedCreatures(database); err != nil {
+		return nil, err
+	}
 	return database, nil
 }
 
@@ -37,6 +40,28 @@ func migrateAll(database *sql.DB) {
 
 	// Campaign file migrations
 	database.Exec(`ALTER TABLE campaign_files ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 1`) //nolint
+
+	// Creature migrations
+	database.Exec(`ALTER TABLE creatures ADD COLUMN speed TEXT NOT NULL DEFAULT '30 ft.'`)       //nolint
+	database.Exec(`ALTER TABLE creatures ADD COLUMN save_bonuses TEXT NOT NULL DEFAULT '{}'`)    //nolint
+	database.Exec(`ALTER TABLE creatures ADD COLUMN attacks TEXT NOT NULL DEFAULT '[]'`)         //nolint
+	database.Exec(`ALTER TABLE creatures ADD COLUMN features TEXT NOT NULL DEFAULT ''`)          //nolint
+	database.Exec(`ALTER TABLE creatures ADD COLUMN is_boss INTEGER NOT NULL DEFAULT 0`)         //nolint
+
+	// Archive table (new DBs get it via createTables; existing DBs need this)
+	database.Exec(`CREATE TABLE IF NOT EXISTS archive_entries (
+		id          TEXT PRIMARY KEY,
+		campaign_id TEXT NOT NULL,
+		type        TEXT NOT NULL DEFAULT 'battle',
+		title       TEXT NOT NULL DEFAULT '',
+		summary     TEXT NOT NULL DEFAULT '',
+		data        TEXT NOT NULL DEFAULT '{}',
+		created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+	)`) //nolint
+
+	// Artificer spell list — add Artificer to all Wizard spells and key healing/support spells
+	database.Exec(`UPDATE spells SET classes = json_insert(classes, '$[#]', 'Artificer') WHERE classes LIKE '%Wizard%' AND classes NOT LIKE '%Artificer%'`) //nolint
+	database.Exec(`UPDATE spells SET classes = json_insert(classes, '$[#]', 'Artificer') WHERE name IN ('Cure Wounds','Healing Word','Aid','Lesser Restoration','Mass Cure Wounds','Greater Restoration','Raise Dead','Revivify','Death Ward','Aura of Life') AND classes NOT LIKE '%Artificer%'`) //nolint
 }
 
 func migrateCharacters(database *sql.DB) {
@@ -197,6 +222,49 @@ func createTables(database *sql.DB) error {
 			status      TEXT NOT NULL DEFAULT 'pending',
 			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+		);
+		CREATE TABLE IF NOT EXISTS item_library (
+			id         TEXT PRIMARY KEY,
+			name       TEXT NOT NULL,
+			slot_key   TEXT NOT NULL DEFAULT '',
+			item_data  TEXT NOT NULL DEFAULT '{}'
+		);
+		CREATE TABLE IF NOT EXISTS battles (
+			id           TEXT PRIMARY KEY,
+			campaign_id  TEXT NOT NULL,
+			state        TEXT NOT NULL DEFAULT 'setup',
+			participants TEXT NOT NULL DEFAULT '[]',
+			round        INTEGER NOT NULL DEFAULT 1,
+			active_index INTEGER NOT NULL DEFAULT 0,
+			created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS archive_entries (
+			id          TEXT PRIMARY KEY,
+			campaign_id TEXT NOT NULL,
+			type        TEXT NOT NULL DEFAULT 'battle',
+			title       TEXT NOT NULL DEFAULT '',
+			summary     TEXT NOT NULL DEFAULT '',
+			data        TEXT NOT NULL DEFAULT '{}',
+			created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS creatures (
+			id           TEXT PRIMARY KEY,
+			name         TEXT NOT NULL,
+			max_hp       INTEGER NOT NULL DEFAULT 10,
+			ac           INTEGER NOT NULL DEFAULT 10,
+			str_score    INTEGER NOT NULL DEFAULT 10,
+			dex_score    INTEGER NOT NULL DEFAULT 10,
+			con_score    INTEGER NOT NULL DEFAULT 10,
+			int_score    INTEGER NOT NULL DEFAULT 10,
+			wis_score    INTEGER NOT NULL DEFAULT 10,
+			cha_score    INTEGER NOT NULL DEFAULT 10,
+			cr           TEXT NOT NULL DEFAULT '0',
+			type_name    TEXT NOT NULL DEFAULT 'Beast',
+			speed        TEXT NOT NULL DEFAULT '30 ft.',
+			save_bonuses TEXT NOT NULL DEFAULT '{}',
+			attacks      TEXT NOT NULL DEFAULT '[]',
+			features     TEXT NOT NULL DEFAULT '',
+			is_boss      INTEGER NOT NULL DEFAULT 0
 		)
 	`)
 	return err

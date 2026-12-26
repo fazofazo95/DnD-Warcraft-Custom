@@ -32,10 +32,17 @@ export interface WeaponOption {
   tags: WeaponTag[]
   ammoType?: string
   ammoCount?: number
+  description?: string
 }
 
 export function isTwoHandedWeapon(w: WeaponOption): boolean {
   return w.tags.includes('Two-Handed')
+}
+
+export function canEquipInOffhand(w: WeaponOption, feats: string[]): boolean {
+  if (w.tags.includes('Two-Handed')) return false
+  if (w.tags.includes('Light')) return true
+  return feats.includes('Dual Wielder')
 }
 
 export function customWeaponToWeaponOption(item: InventoryItem): WeaponOption {
@@ -48,6 +55,7 @@ export function customWeaponToWeaponOption(item: InventoryItem): WeaponOption {
     damage: `${def.damageDice} ${def.damageType}`,
     properties: def.tags.join(', ') || '—',
     tags: def.tags as WeaponTag[],
+    description: item.description,
   }
 }
 
@@ -185,19 +193,21 @@ export const WEAPONS: WeaponOption[] = [
 ]
 
 const ARMOR_PROF: Record<string, 'none' | 'light' | 'medium' | 'all'> = {
+  Artificer: 'medium',
   Barbarian: 'medium', Bard: 'light',   Cleric: 'medium', Druid: 'medium',
   Fighter:   'all',    Monk: 'none',    Paladin: 'all',   Ranger: 'medium',
   Rogue:     'light',  Sorcerer: 'none', Warlock: 'light', Wizard: 'none',
 }
 
 export const WEAPON_PROF: Record<string, 'simple' | 'monk' | 'bard_rogue' | 'all'> = {
+  Artificer: 'simple',
   Barbarian: 'all',   Fighter: 'all',   Paladin: 'all',   Ranger: 'all',
   Bard: 'bard_rogue', Rogue: 'bard_rogue',
   Monk: 'monk',
   Cleric: 'simple', Druid: 'simple', Sorcerer: 'simple', Warlock: 'simple', Wizard: 'simple',
 }
 
-const SHIELD_CLASSES = new Set(['Barbarian', 'Cleric', 'Druid', 'Fighter', 'Paladin', 'Ranger'])
+const SHIELD_CLASSES = new Set(['Artificer', 'Barbarian', 'Cleric', 'Druid', 'Fighter', 'Paladin', 'Ranger'])
 
 // Only these armors are available as starting gear during character creation.
 // Others (leather, hide, scale mail, breastplate, etc.) come from loot/shops.
@@ -321,8 +331,29 @@ export function initialSlotsFromCreation(armorType: string, weaponId: string, ha
 
 export function getItemForSlot(slotKey: string, itemId: string, inventory?: InventoryItem[]): AnyItem | null {
   if (!itemId) return null
-  if (slotKey === 'chest') return ARMORS.find(a => a.id === itemId) ?? null
-  if (slotKey === 'offhand' && itemId === 'shield') return SHIELD
+  if (slotKey === 'chest') {
+    const std = ARMORS.find(a => a.id === itemId)
+    if (std) return std
+    if (inventory) {
+      const inv = inventory.find(i => i.id === itemId && i.customArmor)
+      if (inv?.customArmor) {
+        const ca = inv.customArmor
+        const dexCap = ca.category === 'heavy' ? 0 : ca.category === 'medium' ? 2 : null
+        return { id: inv.id, name: inv.name, category: ca.category, baseAC: ca.baseAC, dexCap, description: inv.description ?? '' } as ArmorOption
+      }
+    }
+    return null
+  }
+  if (slotKey === 'offhand') {
+    if (itemId === 'shield') return SHIELD
+    const std = WEAPONS.find(w => w.id === itemId)
+    if (std) return std
+    if (inventory) {
+      const inv = inventory.find(i => i.id === itemId && i.customWeapon)
+      if (inv) return customWeaponToWeaponOption(inv)
+    }
+    return null
+  }
   if (slotKey === 'melee' || slotKey === 'ranged') {
     const std = WEAPONS.find(w => w.id === itemId)
     if (std) return std
@@ -331,6 +362,10 @@ export function getItemForSlot(slotKey: string, itemId: string, inventory?: Inve
       if (inv) return customWeaponToWeaponOption(inv)
     }
     return null
+  }
+  if (['head', 'gauntlets', 'boots', 'neck', 'ring1', 'ring2'].includes(slotKey) && inventory) {
+    const inv = inventory.find(i => i.id === itemId && i.customSlotItem)
+    if (inv) return { id: inv.id, name: inv.name, category: 'clothing' as const, baseAC: 0, dexCap: null, description: inv.description ?? '' } as ArmorOption
   }
   return null
 }
@@ -342,8 +377,32 @@ export function getOptionsForSlot(
   feats?: string[],
   inventory?: InventoryItem[],
 ): AnyItem[] {
-  if (slotKey === 'chest') return getAvailableArmors(className, featureChoices, feats)
-  if (slotKey === 'offhand') return canUseShield(className) ? [SHIELD] : []
+  if (slotKey === 'chest') {
+    const std = getAvailableArmors(className, featureChoices, feats)
+    if (!inventory) return std
+    const custom = inventory
+      .filter(i => i.customArmor)
+      .map(i => {
+        const ca = i.customArmor!
+        const dexCap = ca.category === 'heavy' ? 0 : ca.category === 'medium' ? 2 : null
+        return { id: i.id, name: i.name, category: ca.category, baseAC: ca.baseAC, dexCap, description: i.description ?? '' } as ArmorOption
+      })
+    return [...std, ...custom]
+  }
+  if (slotKey === 'offhand') {
+    const result: AnyItem[] = []
+    if (canUseShield(className)) result.push(SHIELD)
+    const availableWeapons = getAvailableWeapons(className, featureChoices, feats)
+    result.push(...availableWeapons.filter(w => w.category.includes('melee') && canEquipInOffhand(w, feats ?? [])))
+    if (inventory) {
+      result.push(
+        ...inventory
+          .filter(i => i.customWeapon && i.customWeapon.category.includes('melee') && canEquipInOffhand(customWeaponToWeaponOption(i), feats ?? []))
+          .map(i => customWeaponToWeaponOption(i))
+      )
+    }
+    return result
+  }
   if (slotKey === 'melee' || slotKey === 'ranged') {
     const stdWeapons = getAvailableWeapons(className, featureChoices, feats)
       .filter(w => slotKey === 'melee' ? w.category.includes('melee') : w.category.includes('ranged'))
@@ -353,7 +412,61 @@ export function getOptionsForSlot(
       .map(i => customWeaponToWeaponOption(i))
     return [...stdWeapons, ...customWeapons]
   }
+  if (['head', 'gauntlets', 'boots', 'neck', 'ring1', 'ring2'].includes(slotKey) && inventory) {
+    return inventory
+      .filter(i => i.customSlotItem && i.slotKey === slotKey)
+      .map(i => ({ id: i.id, name: i.name, category: 'clothing' as const, baseAC: 0, dexCap: null, description: i.description ?? '' }) as ArmorOption)
+  }
   return []
+}
+
+export interface EquipmentBonuses {
+  saveBonuses: Record<string, number>
+  skillBonuses: Record<string, number>
+  statBonuses: Record<string, number>
+  setStats: Record<string, number>
+  atkBonus: number
+  dmgBonus: number
+  spellAtkBonus: number
+  spellDcBonus: number
+  extraSpellSlots: Record<string, number>
+}
+
+export function getEquipmentBonuses(slots: EquipmentSlots, inventory: InventoryItem[]): EquipmentBonuses {
+  const result: EquipmentBonuses = {
+    saveBonuses: {}, skillBonuses: {}, statBonuses: {}, setStats: {},
+    atkBonus: 0, dmgBonus: 0, spellAtkBonus: 0, spellDcBonus: 0, extraSpellSlots: {},
+  }
+  for (const [, itemId] of Object.entries(slots)) {
+    if (!itemId) continue
+    const inv = inventory.find(i => i.id === itemId)
+    if (!inv) continue
+    const addRecord = (target: Record<string, number>, src?: Record<string, number>) => {
+      if (!src) return
+      for (const [k, v] of Object.entries(src)) target[k] = (target[k] ?? 0) + v
+    }
+    if (inv.customArmor) {
+      const ca = inv.customArmor
+      addRecord(result.saveBonuses, ca.saveBonuses)
+      addRecord(result.skillBonuses, ca.skillBonuses)
+      addRecord(result.statBonuses, ca.statBonuses)
+    }
+    if (inv.customSlotItem) {
+      const csi = inv.customSlotItem
+      addRecord(result.saveBonuses, csi.saveBonuses)
+      addRecord(result.skillBonuses, csi.skillBonuses)
+      addRecord(result.statBonuses, csi.statBonuses)
+      for (const [k, v] of Object.entries(csi.setStats ?? {})) {
+        result.setStats[k] = Math.max(result.setStats[k] ?? 0, v)
+      }
+      result.atkBonus += csi.atkBonus ?? 0
+      result.dmgBonus += csi.dmgBonus ?? 0
+      result.spellAtkBonus += csi.spellAtkBonus ?? 0
+      result.spellDcBonus += csi.spellDcBonus ?? 0
+      addRecord(result.extraSpellSlots, csi.spellSlots)
+    }
+  }
+  return result
 }
 
 export function itemStatLine(slotKey: string, item: AnyItem): string {
@@ -362,7 +475,10 @@ export function itemStatLine(slotKey: string, item: AnyItem): string {
     if (a.category === 'clothing') return 'Clothing (10 + DEX)'
     return a.dexCap === null ? `AC ${a.baseAC} + DEX` : `AC ${a.baseAC} + DEX (max +${a.dexCap})`
   }
-  if (slotKey === 'offhand') return '+2 AC'
+  if (slotKey === 'offhand') {
+    if ('acBonus' in item) return '+2 AC'
+    return (item as WeaponOption).damage
+  }
   if (slotKey === 'melee' || slotKey === 'ranged') return (item as WeaponOption).damage
   return ''
 }
@@ -380,6 +496,8 @@ export function acFeatBonus(feats: string[], fightingStyles: Record<string, stri
   if (Object.values(fightingStyles).includes('Defense') && hasArmor) bonus += 1
   // Feat: Defense fighting style via feat (Tavern Brawler etc.)
   if (feats.includes('Defense') && hasArmor) bonus += 1
+  // Dual Wielder feat: +1 AC when wielding two one-handed weapons
+  if (feats.includes('Dual Wielder') && slots.melee && slots.offhand && slots.offhand !== 'shield') bonus += 1
   return bonus
 }
 
@@ -389,11 +507,16 @@ export function acBreakdownLines(
   className: string,
   fightingStyles?: Record<string, string>,
   feats?: string[],
+  inventory?: InventoryItem[],
 ): BreakdownLine[] {
   const dexMod = Math.floor((scores.dex - 10) / 2)
-  const armor = ARMORS.find(a => a.id === slots.chest)
   const lines: BreakdownLine[] = []
   const fmt = (n: number) => n >= 0 ? `+${n}` : `${n}`
+
+  const customArmorItem = inventory?.find(i => i.id === slots.chest && i.customArmor)
+  const armor = customArmorItem?.customArmor
+    ? { name: customArmorItem.name, category: customArmorItem.customArmor.category, baseAC: customArmorItem.customArmor.baseAC, dexCap: customArmorItem.customArmor.category === 'heavy' ? 0 : customArmorItem.customArmor.category === 'medium' ? 2 : null } as ArmorOption
+    : ARMORS.find(a => a.id === slots.chest)
 
   if (!armor || armor.category === 'clothing') {
     lines.push({ label: 'Base', value: '10' })
@@ -425,6 +548,19 @@ export function acBreakdownLines(
   const fsBonus = acFeatBonus(feats ?? [], fightingStyles ?? {}, slots)
   if (fsBonus > 0) lines.push({ label: 'Defense (Fighting Style)', value: `+${fsBonus}` })
 
+  if (inventory) {
+    for (const [, itemId] of Object.entries(slots)) {
+      if (!itemId) continue
+      const inv = inventory.find(i => i.id === itemId && i.customSlotItem)
+      if (inv?.customSlotItem?.acBonus) {
+        lines.push({ label: inv.name, value: fmt(inv.customSlotItem.acBonus), note: 'item bonus' })
+      }
+    }
+    if (customArmorItem?.customArmor?.extraAC) {
+      lines.push({ label: `${customArmorItem.name} (Extra AC)`, value: fmt(customArmorItem.customArmor.extraAC) })
+    }
+  }
+
   return lines
 }
 
@@ -434,9 +570,37 @@ export function calculateACFromSlots(
   className: string,
   fightingStyles?: Record<string, string>,
   feats?: string[],
+  inventory?: InventoryItem[],
 ): number {
-  return calculateAC(slots.chest || 'robe', slots.offhand === 'shield', scores, className)
-       + acFeatBonus(feats ?? [], fightingStyles ?? {}, slots)
+  const dexMod = Math.floor((scores.dex - 10) / 2)
+  const customArmorItem = inventory?.find(i => i.id === slots.chest && i.customArmor)
+
+  let base: number
+  if (customArmorItem?.customArmor) {
+    const ca = customArmorItem.customArmor
+    if (ca.category === 'heavy') {
+      base = ca.baseAC
+    } else if (ca.category === 'medium') {
+      base = ca.baseAC + Math.min(dexMod, 2)
+    } else {
+      base = ca.baseAC + dexMod
+    }
+    if (slots.offhand === 'shield') base += 2
+  } else {
+    base = calculateAC(slots.chest || 'robe', slots.offhand === 'shield', scores, className)
+  }
+
+  let slotBonus = 0
+  if (inventory) {
+    for (const [, itemId] of Object.entries(slots)) {
+      if (!itemId) continue
+      const inv = inventory.find(i => i.id === itemId && i.customSlotItem)
+      if (inv?.customSlotItem?.acBonus) slotBonus += inv.customSlotItem.acBonus
+    }
+  }
+
+  const extraAC = customArmorItem?.customArmor?.extraAC ?? 0
+  return base + acFeatBonus(feats ?? [], fightingStyles ?? {}, slots) + slotBonus + extraAC
 }
 
 export function calculateAC(

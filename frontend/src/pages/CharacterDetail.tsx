@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import type { Character, InventoryItem } from '../types/character'
+import type { Character, InventoryItem, PrimalCompanion } from '../types/character'
 import DMEditPanel from '../components/DMEditPanel'
 import { ABILITY_NAMES, ABILITY_LABELS, modifier, modNum } from '../types/character'
 import { useAuth } from '../contexts/AuthContext'
@@ -8,9 +8,9 @@ import { CLASSES } from '../data/classes'
 import { ALL_SKILLS, SAVING_THROW_INFO } from '../data/skills'
 import {
   emptySlots, initialSlotsFromCreation, getItemForSlot, getOptionsForSlot,
-  itemStatLine, calculateACFromSlots, acBreakdownLines, acFeatBonus, SLOT_LABELS, ARMORS, WEAPONS,
-  getArmorProfLabel, getWeaponProfLabel, canUseShield, isTwoHandedWeapon,
-  WEAPON_TAG_DESCRIPTIONS,
+  itemStatLine, calculateACFromSlots, acBreakdownLines, SLOT_LABELS, ARMORS, WEAPONS,
+  getArmorProfLabel, getWeaponProfLabel, canUseShield, isTwoHandedWeapon, canEquipInOffhand,
+  WEAPON_TAG_DESCRIPTIONS, getEquipmentBonuses,
   type EquipmentSlots, type SlotKey, type AnyItem, type BreakdownLine, type WeaponTag, type WeaponOption,
 } from '../data/equipment'
 import {
@@ -165,11 +165,11 @@ type SpellEntry = {
   description: string; castingTime: string; range: string; duration: string; concentration: boolean
 }
 
-function SpellTooltip({ spell, isFree }: { spell: SpellEntry; isFree?: boolean }) {
+function SpellTooltip({ spell, isFree, customBadge }: { spell: SpellEntry; isFree?: boolean; customBadge?: boolean }) {
   const { open, ref, handlers } = useTooltip()
   return (
     <div ref={ref} {...handlers} className="relative">
-      <div className={`bg-dark-card border rounded px-3 py-2 cursor-help transition-colors ${open ? 'border-gold/60' : 'border-dark-border hover:border-gold/40'}`}>
+      <div className={`bg-dark-card border rounded px-3 py-2 cursor-help transition-colors ${open ? 'border-gold/60' : customBadge ? 'border-purple-900/50 hover:border-purple-700/60' : 'border-dark-border hover:border-gold/40'}`}>
         <div className="text-xs font-display text-white leading-tight">{spell.name}</div>
         <div className="text-[10px] font-body text-gold/60 mt-0.5">
           {spell.level === 0 ? 'Cantrip' : `${SPELL_LEVEL_ORDINALS[spell.level - 1]} Level`} · {spell.school}
@@ -177,6 +177,9 @@ function SpellTooltip({ spell, isFree }: { spell: SpellEntry; isFree?: boolean }
         </div>
         {isFree && (
           <div className="text-[10px] font-body text-green-400/80 mt-0.5">Free cast / Long Rest</div>
+        )}
+        {customBadge && (
+          <div className="text-[10px] font-body text-purple-400/70 mt-0.5">Custom</div>
         )}
       </div>
       {open && (
@@ -293,7 +296,7 @@ function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, fea
   }
 
   const hasOptions = options.length > 0
-  const shieldBlockedByTwoHanded = slotKey === 'offhand' && meleeItemId
+  const offhandBlockedByTwoHanded = slotKey === 'offhand' && meleeItemId
     ? (() => {
         const w = getItemForSlot('melee', meleeItemId, inventory)
         return w && 'tags' in w ? isTwoHandedWeapon(w as WeaponOption) : false
@@ -304,15 +307,15 @@ function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, fea
     <div className={`border rounded bg-dark-card transition-colors ${editing ? 'border-gold/60' : 'border-dark-border'}`}>
       <div className="px-3 py-2 border-b border-dark-border flex items-center justify-between">
         <span className="text-gray-500 font-display text-xs uppercase tracking-wide">{SLOT_LABELS[slotKey]}</span>
-        {hasOptions && (
+        {hasOptions && !offhandBlockedByTwoHanded && (
           <button onClick={onEdit} className="text-xs text-gray-600 hover:text-gold transition-colors font-body">
             {editing ? 'cancel' : 'change'}
           </button>
         )}
       </div>
-      {shieldBlockedByTwoHanded && !editing ? (
+      {offhandBlockedByTwoHanded && !editing ? (
         <div className="px-3 py-2.5">
-          <div className="text-xs font-body text-gray-600 italic">Cannot equip shield with a Two-Handed weapon.</div>
+          <div className="text-xs font-body text-gray-600 italic">Cannot use offhand with a Two-Handed weapon.</div>
         </div>
       ) : editing ? (
         <div className="p-2 space-y-1">
@@ -320,7 +323,7 @@ function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, fea
             Unequip → Inventory
           </button>
           {options.map(opt => {
-            const weaponOpt = (slotKey === 'melee' || slotKey === 'ranged') ? (opt as WeaponOption) : null
+            const weaponOpt = ('tags' in opt) ? (opt as WeaponOption) : null
             return (
               <button key={opt.id} onClick={() => onSelect(opt.id)} className="w-full text-left px-2 py-1.5 rounded text-xs font-body text-gray-300 hover:bg-dark-surface hover:text-white transition-colors">
                 <span className="font-medium">{opt.name}</span>
@@ -335,24 +338,56 @@ function SlotCard({ slotKey, itemId, meleeItemId, className, featureChoices, fea
           })}
         </div>
       ) : item ? (
-        <div className="px-3 py-2.5">
+        <div className="px-3 py-2.5 relative group">
           <div className="text-sm font-display text-white">{item.name}</div>
           <div className="text-xs font-body text-gold mt-0.5">{itemStatLine(slotKey, item)}</div>
-          {(slotKey === 'melee' || slotKey === 'ranged') && 'tags' in item && (item as WeaponOption).tags.length > 0 && (
+          {'tags' in item && (item as WeaponOption).tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
               {(item as WeaponOption).tags.map(tag => <WeaponTagBadge key={tag} tag={tag} />)}
             </div>
           )}
-          {'description' in item && (
-            <div className="text-xs font-body text-gray-500 mt-1 leading-relaxed">
-              {(item as AnyItem & { description: string }).description}
-            </div>
-          )}
+          {(() => {
+            const invItem = inventory?.find(i => i.id === itemId)
+            const hasTooltip = !!(item as AnyItem & { description?: string }).description || invItem?.customArmor || invItem?.customSlotItem
+            if (!hasTooltip) return null
+            const ca = invItem?.customArmor
+            const csi = invItem?.customSlotItem
+            return (
+              <div className="absolute bottom-full left-0 mb-1.5 z-50 w-80 bg-dark-surface border border-gold/40 rounded shadow-2xl px-3 py-2.5 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity">
+                <div className="text-gold font-display text-xs mb-1.5">{item.name}</div>
+                {(item as AnyItem & { description?: string }).description && <p className="text-xs font-body text-gray-300 leading-relaxed mb-1.5">{(item as AnyItem & { description: string }).description}</p>}
+                {ca && (
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-body text-gray-400">{ca.category.charAt(0).toUpperCase() + ca.category.slice(1)} Armor · AC {ca.baseAC}{ca.category === 'heavy' ? ' (no DEX)' : ca.category === 'medium' ? ' + DEX (max +2)' : ' + DEX'}{ca.extraAC ? ` +${ca.extraAC} extra` : ''}</div>
+                    {[...Object.entries(ca.saveBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()} Save: ${v >= 0 ? '+' : ''}${v}`),
+                      ...Object.entries(ca.skillBonuses ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? '+' : ''}${v}`),
+                      ...Object.entries(ca.statBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()}: ${v >= 0 ? '+' : ''}${v}`)
+                    ].map((l, i) => <div key={i} className="text-xs font-body text-purple-300">{l}</div>)}
+                  </div>
+                )}
+                {csi && (
+                  <div className="space-y-0.5">
+                    {csi.acBonus ? <div className="text-xs font-body text-gray-400">AC: {csi.acBonus >= 0 ? '+' : ''}{csi.acBonus}</div> : null}
+                    {csi.atkBonus ? <div className="text-xs font-body text-gray-400">Attack: {csi.atkBonus >= 0 ? '+' : ''}{csi.atkBonus}</div> : null}
+                    {csi.dmgBonus ? <div className="text-xs font-body text-gray-400">Damage: {csi.dmgBonus >= 0 ? '+' : ''}{csi.dmgBonus}</div> : null}
+                    {csi.spellAtkBonus ? <div className="text-xs font-body text-gray-400">Spell Attack: {csi.spellAtkBonus >= 0 ? '+' : ''}{csi.spellAtkBonus}</div> : null}
+                    {csi.spellDcBonus ? <div className="text-xs font-body text-gray-400">Spell DC: {csi.spellDcBonus >= 0 ? '+' : ''}{csi.spellDcBonus}</div> : null}
+                    {[...Object.entries(csi.saveBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()} Save: ${v >= 0 ? '+' : ''}${v}`),
+                      ...Object.entries(csi.skillBonuses ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? '+' : ''}${v}`),
+                      ...Object.entries(csi.statBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()}: ${v >= 0 ? '+' : ''}${v}`),
+                      ...Object.entries(csi.setStats ?? {}).filter(([,v]) => v > 0).map(([k, v]) => `${k.toUpperCase()} = ${v}`),
+                      ...Object.entries(csi.spellSlots ?? {}).filter(([,v]) => v > 0).map(([k, v]) => `+${v} Lv${k} Slot${Number(v) > 1 ? 's' : ''}`)
+                    ].map((l, i) => <div key={i} className="text-xs font-body text-purple-300">{l}</div>)}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
       ) : (
         <div className="px-3 py-2.5">
           <div className="text-xs font-body text-gray-600 italic">
-            {hasOptions ? '— Empty —' : shieldBlockedByTwoHanded ? 'Cannot equip shield with a Two-Handed weapon.' : '— No items available —'}
+            {hasOptions ? '— Empty —' : '— No items available —'}
           </div>
         </div>
       )}
@@ -458,90 +493,125 @@ export default function CharacterDetail() {
 
   function slotItemToInventory(slotKey: SlotKey, itemId: string): InventoryItem | null {
     if (!itemId) return null
+    // Custom items (weapon/armor/slot) always stay in inventory — never re-add them
+    if (inventory.find(i => i.id === itemId && (i.customWeapon || i.customArmor || i.customSlotItem))) return null
     if (slotKey === 'chest') {
       const armor = ARMORS.find(a => a.id === itemId)
       if (!armor) return null
       return { id: genInvId(), name: armor.name, itemType: 'armor', refId: itemId, slotKey: 'chest', quantity: 1 }
     }
-    if (slotKey === 'offhand' && itemId === 'shield') {
+    if (itemId === 'shield') {
       return { id: genInvId(), name: 'Shield', itemType: 'shield', refId: 'shield', slotKey: 'offhand', quantity: 1 }
     }
-    if (slotKey === 'melee' || slotKey === 'ranged') {
-      const weapon = WEAPONS.find(w => w.id === itemId)
-      if (weapon) return { id: genInvId(), name: weapon.name, itemType: 'weapon', refId: itemId, slotKey, quantity: 1 }
-      // Check if it's a custom weapon already in inventory — return as-is (re-add it)
-      const customInv = inventory.find(i => i.id === itemId && i.customWeapon)
-      if (customInv) return { ...customInv, id: genInvId() }
-      return null
+    // Standard weapon from any weapon slot — offhand weapons return to melee slot in inventory
+    const weapon = WEAPONS.find(w => w.id === itemId)
+    if (weapon) {
+      const targetSlot: 'melee' | 'ranged' = slotKey === 'ranged' ? 'ranged' : 'melee'
+      return { id: genInvId(), name: weapon.name, itemType: 'weapon', refId: itemId, slotKey: targetSlot, quantity: 1 }
     }
     return null
   }
 
   function handleSelect(slotKey: SlotKey, itemId: string) {
+    const displaced: InventoryItem[] = []
+    let clearOffhand = false
+
+    // Displace whatever is currently in the target slot
+    const oldItemId = slots[slotKey]
+    if (oldItemId && oldItemId !== itemId) {
+      const item = slotItemToInventory(slotKey, oldItemId)
+      if (item) displaced.push(item)
+    }
+
+    // Equipping a two-handed weapon also clears offhand
+    if (slotKey === 'melee') {
+      const resolvedTags =
+        WEAPONS.find(x => x.id === itemId)?.tags ??
+        inventory.find(i => i.id === itemId && i.customWeapon)?.customWeapon?.tags ?? []
+      if (resolvedTags.includes('Two-Handed') && slots.offhand) {
+        const offhandInv = slotItemToInventory('offhand', slots.offhand)
+        if (offhandInv) displaced.push(offhandInv)
+        clearOffhand = true
+      }
+    }
+
     setSlots(prev => {
       const next = { ...prev, [slotKey]: itemId }
-      if (slotKey === 'melee') {
-        const resolved = WEAPONS.find(x => x.id === itemId) ?? (inventory.find(i => i.id === itemId && i.customWeapon) ? { tags: inventory.find(i => i.id === itemId)!.customWeapon!.tags } as WeaponOption : undefined)
-        const w = resolved
-        if (w && isTwoHandedWeapon(w as WeaponOption) && prev.offhand) {
-          // Shield force-unequipped → move to inventory
-          const shieldInv = slotItemToInventory('offhand', prev.offhand)
-          if (shieldInv) setInventory(inv => [...inv, shieldInv])
-          next.offhand = ''
-        }
-      }
+      if (clearOffhand) next.offhand = ''
       return next
     })
+    if (displaced.length > 0) setInventory(inv => [...inv, ...displaced])
     setEditingSlot(null)
     setDirty(true)
   }
 
   function handleUnequip(slotKey: SlotKey) {
-    setSlots(prev => {
-      const itemId = prev[slotKey]
-      if (itemId) {
-        const invItem = slotItemToInventory(slotKey, itemId)
-        if (invItem) setInventory(inv => [...inv, invItem])
-      }
-      return { ...prev, [slotKey]: '' }
-    })
+    const itemId = slots[slotKey]
+    if (itemId) {
+      const invItem = slotItemToInventory(slotKey, itemId)
+      if (invItem) setInventory(inv => [...inv, invItem])
+      // Custom weapons are already in inventory — slotItemToInventory returns null for them
+    }
+    setSlots(prev => ({ ...prev, [slotKey]: '' }))
     setEditingSlot(null)
     setDirty(true)
   }
 
-  function handleEquipFromInventory(invItem: InventoryItem) {
-    if (!invItem.slotKey) return
-    // For custom weapons, equip using the item's own id; for standard items use refId
-    const slotId = invItem.customWeapon ? invItem.id : invItem.refId
+  async function handleEquipFromInventory(invItem: InventoryItem, targetSlot?: SlotKey) {
+    const slotKey: SlotKey = targetSlot ?? (invItem.slotKey as SlotKey)
+    if (!slotKey) return
+    const isCustomItem = !!(invItem.customWeapon || invItem.customArmor || invItem.customSlotItem)
+    const slotId = isCustomItem ? invItem.id : invItem.refId
     if (!slotId) return
-    const slotKey = invItem.slotKey as SlotKey
-    setSlots(prev => {
-      const newSlots = { ...prev, [slotKey]: slotId }
-      // If a two-handed weapon, also clear shield and send to inventory
-      if (invItem.itemType === 'weapon') {
-        const w = invItem.customWeapon ? { tags: invItem.customWeapon.tags } : WEAPONS.find(x => x.id === invItem.refId)
-        if (w && w.tags.includes('Two-Handed') && prev.offhand) {
-          const shieldInv = slotItemToInventory('offhand', prev.offhand)
-          if (shieldInv) setInventory(inv => inv
-            .filter(i => i.id !== invItem.id)
-            .concat(shieldInv)
-          )
-          newSlots.offhand = ''
-          return newSlots
-        }
-      }
-      // Move old slot item to inventory (in the same setState batch via functional update)
-      const oldItemId = prev[slotKey]
-      if (oldItemId) {
-        const displaced = slotItemToInventory(slotKey, oldItemId)
-        setInventory(inv => inv.filter(i => i.id !== invItem.id).concat(displaced ? [displaced] : []))
-      } else {
-        setInventory(inv => inv.filter(i => i.id !== invItem.id))
-      }
-      return newSlots
-    })
+
+    const weaponTags = invItem.customWeapon
+      ? invItem.customWeapon.tags
+      : (WEAPONS.find(x => x.id === invItem.refId)?.tags ?? [])
+    const isTwoHanded = weaponTags.includes('Two-Handed')
+
+    // Collect items displaced from slots
+    const displaced: InventoryItem[] = []
+    if (isTwoHanded && slots.offhand) {
+      const offhandInv = slotItemToInventory('offhand', slots.offhand)
+      if (offhandInv) displaced.push(offhandInv)
+    }
+    const oldItemId = slots[slotKey]
+    if (oldItemId) {
+      const displacedOld = slotItemToInventory(slotKey, oldItemId)
+      if (displacedOld) displaced.push(displacedOld)
+    }
+
+    // Compute new state synchronously so we can persist immediately
+    const newSlots: EquipmentSlots = { ...slots, [slotKey]: slotId }
+    if (isTwoHanded) newSlots.offhand = ''
+    // Custom items stay in inventory (they are referenced, not consumed)
+    const baseInv = isCustomItem ? inventory : inventory.filter(i => i.id !== invItem.id)
+    const newInventory = [...baseInv, ...displaced]
+
+    setSlots(newSlots)
+    setInventory(newInventory)
     setSelectedInvId(null)
-    setDirty(true)
+
+    // Auto-save immediately — equip is a single deliberate action
+    if (character) {
+      setSaving(true)
+      const sc = { str: character.str, dex: character.dex, con: character.con, int: character.int, wis: character.wis, cha: character.cha }
+      const newAC = calculateACFromSlots(newSlots, sc, character.class, character.characterFeatures.fightingStyles, allFeats, newInventory)
+      try {
+        await fetch(`/api/characters/${id}/equipment`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ equipmentSlots: newSlots, ac: newAC, inventory: newInventory, gold }),
+        })
+        setCharacter(prev => prev ? { ...prev, ac: newAC, equipmentSlots: newSlots, inventory: newInventory } : prev)
+        setDirty(false)
+      } catch {
+        setDirty(true)
+      } finally {
+        setSaving(false)
+      }
+    }
   }
 
   async function doRest(type: 'long' | 'short') {
@@ -603,7 +673,7 @@ export default function CharacterDetail() {
     if (!character) return
     setSaving(true)
     const scores = { str: character.str, dex: character.dex, con: character.con, int: character.int, wis: character.wis, cha: character.cha }
-    const ac = calculateACFromSlots(slots, scores, character.class, character.characterFeatures.fightingStyles, [character.feat, character.feat2].filter(Boolean))
+    const ac = calculateACFromSlots(slots, scores, character.class, character.characterFeatures.fightingStyles, [character.feat, character.feat2].filter(Boolean), inventory)
     try {
       await fetch(`/api/characters/${id}/equipment`, {
         method: 'PUT',
@@ -626,29 +696,48 @@ export default function CharacterDetail() {
   if (!character) return null
 
   const scores = { str: character.str, dex: character.dex, con: character.con, int: character.int, wis: character.wis, cha: character.cha }
+  const equipBonuses = getEquipmentBonuses(slots, inventory)
+  // Effective scores: base + stat bonuses from equipment, then set-stat overrides if higher
+  const effectiveScores = { ...scores }
+  for (const [k, v] of Object.entries(equipBonuses.statBonuses)) {
+    if (k in effectiveScores) effectiveScores[k as keyof typeof scores] += v
+  }
+  for (const [k, v] of Object.entries(equipBonuses.setStats)) {
+    if (k in effectiveScores && v > effectiveScores[k as keyof typeof scores]) {
+      effectiveScores[k as keyof typeof scores] = v
+    }
+  }
   const allFeats = [character.feat, character.feat2, ...(character.characterFeatures.levelFeats ?? []), ...(character.characterFeatures.dmFeats ?? [])].filter(Boolean)
-  const liveAC = calculateACFromSlots(slots, scores, character.class, character.characterFeatures.fightingStyles, allFeats)
-  const acLines = acBreakdownLines(slots, scores, character.class, character.characterFeatures.fightingStyles, allFeats)
+  const liveAC = calculateACFromSlots(slots, effectiveScores, character.class, character.characterFeatures.fightingStyles, allFeats, inventory)
+  const acLines = acBreakdownLines(slots, effectiveScores, character.class, character.characterFeatures.fightingStyles, allFeats, inventory)
 
   const classData = CLASSES.find(c => c.name === character.class)
   const hitDie = classData?.hitDie ?? 8
-  const conMod = modNum(scores.con)
+  const conMod = modNum(effectiveScores.con)
+  // Compute max HP using the same formula as rest.go:maxHP()
+  const rawConMod = Math.floor((character.con - 10) / 2)
+  const perLevelHp = Math.max(1, Math.floor(hitDie / 2) + 1 + rawConMod)
+  const formulaMaxHp = hitDie + rawConMod + perLevelHp * (character.level - 1)
+  // If DM set HP higher than formula (custom bonus), use that as max
+  const maxHp = Math.max(formulaMaxHp, character.hp)
+  const hpPct = maxHp > 0 ? character.hp / maxHp : 1
+  const hpColor = hpPct > 0.5 ? 'text-white' : hpPct > 0.25 ? 'text-yellow-400' : 'text-red-400'
   const hpLines: BreakdownLine[] = [
     { label: `d${hitDie} max (Lv 1)`, value: `${hitDie}` },
-    { label: `CON mod (${scores.con})`, value: conMod >= 0 ? `+${conMod}` : `${conMod}` },
+    { label: `CON mod (${effectiveScores.con})`, value: conMod >= 0 ? `+${conMod}` : `${conMod}` },
   ]
 
   const classLevelLines: BreakdownLine[] = Object.entries(character.classLevels ?? { [character.class]: character.level })
     .map(([cls, lv]) => ({ label: cls, value: `Lv ${lv}` }))
 
   function savingThrowVal(ab: keyof typeof scores): number {
-    const mod = modNum(scores[ab])
+    const mod = modNum(effectiveScores[ab])
     const proficient = character!.savingThrowProficiencies?.includes(ab)
-    return mod + (proficient ? character!.proficiencyBonus : 0)
+    return mod + (proficient ? character!.proficiencyBonus : 0) + (equipBonuses.saveBonuses[ab] ?? 0)
   }
 
   const canEdit = !!character.dmCanEdit || user?.id === character.userId
-  const combatStats = getCombatStats(character, slots, inventory)
+  const combatStats = getCombatStats(character, slots, inventory, equipBonuses)
   const isBattleMaster = Object.values(character.characterFeatures?.subclasses ?? {}).includes('Battle Master')
   const sdInfo = isBattleMaster ? superiorityDiceInfo(character.level) : null
   const sdRemaining = character.characterFeatures?.superiorityDiceRemaining ?? 0
@@ -767,9 +856,12 @@ export default function CharacterDetail() {
           </StatTooltip>
 
           <StatTooltip title="Hit Points" lines={hpLines} total={character.hp}>
-            <div className="bg-dark-card border border-dark-border rounded px-5 py-3 text-center min-w-[72px] hover:border-gold/40 transition-colors">
+            <div className="bg-dark-card border border-dark-border rounded px-5 py-3 text-center min-w-[88px] hover:border-gold/40 transition-colors">
               <div className="text-gray-500 font-display text-xs mb-0.5">HP</div>
-              <div className="text-white font-display text-2xl">{character.hp}</div>
+              <div className="flex items-baseline justify-center gap-0.5">
+                <span className={`font-display text-2xl ${hpColor}`}>{character.hp}</span>
+                <span className="text-gray-600 font-body text-sm">/{maxHp}</span>
+              </div>
               <div className="text-gray-600 font-body text-[10px] mt-0.5">d{hitDie} + CON</div>
             </div>
           </StatTooltip>
@@ -908,13 +1000,17 @@ export default function CharacterDetail() {
             <div>
               <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Ability Scores</h2>
               <div className="grid grid-cols-6 gap-2">
-                {ABILITY_NAMES.map(ab => (
-                  <div key={ab} className="text-center bg-dark-card border border-dark-border rounded py-2">
-                    <div className="text-gray-500 font-display text-xs">{ab.toUpperCase()}</div>
-                    <div className="text-white text-lg font-display">{scores[ab]}</div>
-                    <div className="text-gold text-xs font-body">{modifier(scores[ab])}</div>
-                  </div>
-                ))}
+                {ABILITY_NAMES.map(ab => {
+                  const effective = effectiveScores[ab]
+                  const isModified = effective !== scores[ab]
+                  return (
+                    <div key={ab} className={`text-center rounded py-2 border ${isModified ? 'bg-purple-900/20 border-purple-700/40' : 'bg-dark-card border-dark-border'}`}>
+                      <div className="text-gray-500 font-display text-xs">{ab.toUpperCase()}</div>
+                      <div className={`text-lg font-display ${isModified ? 'text-purple-300' : 'text-white'}`}>{effective}</div>
+                      <div className={`text-xs font-body ${isModified ? 'text-purple-300' : 'text-gold'}`}>{modifier(effective)}</div>
+                    </div>
+                  )
+                })}
               </div>
             </div>
 
@@ -925,11 +1021,13 @@ export default function CharacterDetail() {
                 {ABILITY_NAMES.map(ab => {
                   const proficient = character.savingThrowProficiencies?.includes(ab)
                   const val = savingThrowVal(ab)
-                  const abilityMod = modNum(scores[ab])
+                  const abilityMod = modNum(effectiveScores[ab])
+                  const equipSaveBonus = equipBonuses.saveBonuses[ab] ?? 0
                   const info = SAVING_THROW_INFO[ab]
                   const saveLines: BreakdownLine[] = [
-                    { label: `${ABILITY_LABELS[ab]} mod (${scores[ab]})`, value: abilityMod >= 0 ? `+${abilityMod}` : `${abilityMod}` },
+                    { label: `${ABILITY_LABELS[ab]} mod (${effectiveScores[ab]})`, value: abilityMod >= 0 ? `+${abilityMod}` : `${abilityMod}` },
                     ...(proficient ? [{ label: 'Proficiency bonus', value: `+${character.proficiencyBonus}` }] : []),
+                    ...(equipSaveBonus !== 0 ? [{ label: 'Equipment bonus', value: equipSaveBonus >= 0 ? `+${equipSaveBonus}` : `${equipSaveBonus}` }] : []),
                   ]
                   return (
                     <StatTooltip
@@ -961,8 +1059,9 @@ export default function CharacterDetail() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
                 {ALL_SKILLS.map(skill => {
                   const proficient = profSet.has(skill.name)
-                  const abilityMod = modNum(scores[skill.ability])
-                  const bonus = abilityMod + (proficient ? character.proficiencyBonus : 0)
+                  const abilityMod = modNum(effectiveScores[skill.ability as keyof typeof scores])
+                  const equipSkillBonus = equipBonuses.skillBonuses[skill.name] ?? 0
+                  const bonus = abilityMod + (proficient ? character.proficiencyBonus : 0) + equipSkillBonus
                   const bonusStr = bonus >= 0 ? `+${bonus}` : `${bonus}`
 
                   return (
@@ -1038,7 +1137,7 @@ export default function CharacterDetail() {
                   meleeItemId={slots.melee}
                   className={character.class}
                   featureChoices={character.characterFeatures?.featureChoices ?? {}}
-                  feats={[character.feat, character.feat2].filter(Boolean)}
+                  feats={allFeats}
                   editing={canEdit && editingSlot === slotKey}
                   onEdit={() => canEdit && setEditingSlot(editingSlot === slotKey ? null : slotKey)}
                   onSelect={(itemId) => handleSelect(slotKey, itemId)}
@@ -1063,10 +1162,11 @@ export default function CharacterDetail() {
             )}
             {inventory.map(item => {
               const isSelected = selectedInvId === item.id
-              const isEquipable = !!item.slotKey && (!!item.refId || !!item.customWeapon)
+              const isEquipable = !!item.slotKey && (!!item.refId || !!item.customWeapon || !!item.customArmor || !!item.customSlotItem)
+              const isEquipped = Object.values(slots).includes(item.id)
               const weaponData = item.itemType === 'weapon' && item.refId && !item.customWeapon ? WEAPONS.find(w => w.id === item.refId) : null
               const customWeaponData = item.customWeapon ?? null
-              const armorData = item.itemType === 'armor' && item.refId ? ARMORS.find(a => a.id === item.refId) : null
+              const armorData = item.itemType === 'armor' && item.refId && !item.customArmor ? ARMORS.find(a => a.id === item.refId) : null
               const typeColors: Record<string, string> = {
                 weapon:     'bg-crimson/20 text-crimson-light border-crimson/30',
                 armor:      'bg-amber-900/30 text-amber-300 border-amber-600/30',
@@ -1074,10 +1174,25 @@ export default function CharacterDetail() {
                 consumable: 'bg-green-900/30 text-green-300 border-green-600/30',
                 misc:       'bg-gray-800 text-gray-400 border-gray-600/30',
               }
+
+              // Determine if this weapon can also be equipped in offhand
+              const isMeleeWeapon = item.itemType === 'weapon' && item.slotKey === 'melee'
+              const mainHandIsTwoHanded = (() => {
+                if (!slots.melee) return false
+                const mw = getItemForSlot('melee', slots.melee, inventory)
+                return mw && 'tags' in mw ? isTwoHandedWeapon(mw as WeaponOption) : false
+              })()
+              const weaponOptionForItem: WeaponOption | null = isMeleeWeapon
+                ? (customWeaponData
+                    ? { id: item.id, name: item.name, category: customWeaponData.category, damage: `${customWeaponData.damageDice} ${customWeaponData.damageType}`, properties: customWeaponData.tags.join(', '), tags: customWeaponData.tags as WeaponTag[] }
+                    : weaponData ?? null)
+                : null
+              const canGoOffhand = isMeleeWeapon && !mainHandIsTwoHanded && !!weaponOptionForItem && canEquipInOffhand(weaponOptionForItem, allFeats)
+
               return (
                 <div
                   key={item.id}
-                  className={`px-4 py-2.5 cursor-pointer transition-colors ${isSelected ? 'bg-dark-surface' : 'hover:bg-dark-surface/50'}`}
+                  className={`px-4 py-2.5 cursor-pointer transition-colors relative group ${isSelected ? 'bg-dark-surface' : 'hover:bg-dark-surface/50'}`}
                   onClick={() => setSelectedInvId(isSelected ? null : item.id)}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -1086,6 +1201,9 @@ export default function CharacterDetail() {
                         <span className="font-display text-sm text-white">{item.name}</span>
                         {item.quantity > 1 && (
                           <span className="text-xs font-body text-gold/70 bg-gold/10 border border-gold/20 px-1.5 py-0.5 rounded">×{item.quantity}</span>
+                        )}
+                        {isEquipped && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded border font-display bg-green-900/30 text-green-300 border-green-600/30">Equipped</span>
                         )}
                       </div>
                       {weaponData && (
@@ -1101,8 +1219,20 @@ export default function CharacterDetail() {
                       {armorData && (
                         <div className="text-xs font-body text-gray-400 mt-0.5">{armorData.baseAC !== undefined ? (armorData.category === 'heavy' ? `AC ${armorData.baseAC} (no DEX)` : `AC ${armorData.baseAC} + DEX`) : ''}</div>
                       )}
-                      {item.description && (
-                        <div className="text-xs font-body text-gray-500 mt-0.5 leading-relaxed">{item.description}</div>
+                      {item.customArmor && (
+                        <div className="text-xs font-body text-gray-400 mt-0.5">
+                          <span className="text-purple-400">{item.customArmor.category.charAt(0).toUpperCase() + item.customArmor.category.slice(1)} armor</span>
+                          <span className="ml-1">· AC {item.customArmor.baseAC}{item.customArmor.category === 'heavy' ? ' (no DEX)' : item.customArmor.category === 'medium' ? ' + DEX (max +2)' : ' + DEX'}{item.customArmor.extraAC > 0 ? ` +${item.customArmor.extraAC}` : ''}</span>
+                        </div>
+                      )}
+                      {item.customSlotItem && (
+                        <div className="text-xs font-body text-gray-400 mt-0.5">
+                          <span className="text-purple-400">{item.slotKey ? item.slotKey.charAt(0).toUpperCase() + item.slotKey.slice(1) : 'Slot item'}</span>
+                          {item.customSlotItem.armorType && <span className="ml-1 text-gray-500">({item.customSlotItem.armorType})</span>}
+                          {item.customSlotItem.acBonus !== 0 && <span className="ml-1">· AC {item.customSlotItem.acBonus > 0 ? `+${item.customSlotItem.acBonus}` : item.customSlotItem.acBonus}</span>}
+                          {item.customSlotItem.atkBonus !== 0 && <span className="ml-1">· Atk {item.customSlotItem.atkBonus > 0 ? `+${item.customSlotItem.atkBonus}` : item.customSlotItem.atkBonus}</span>}
+                          {item.customSlotItem.spellAtkBonus !== 0 && <span className="ml-1">· Spell +{item.customSlotItem.spellAtkBonus}</span>}
+                        </div>
                       )}
                       {weaponData && weaponData.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1" onClick={e => e.stopPropagation()}>
@@ -1115,22 +1245,86 @@ export default function CharacterDetail() {
                         </div>
                       )}
                     </div>
-                    <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border font-display ${typeColors[item.itemType] ?? typeColors.misc}`}>
-                      {item.itemType === 'weapon' ? 'Weapon' : item.itemType === 'armor' ? 'Armor' : item.itemType === 'shield' ? 'Shield' : item.itemType === 'consumable' ? 'Consumable' : 'Misc'}
+                    <span className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border font-display ${item.customSlotItem ? 'bg-purple-900/30 text-purple-300 border-purple-600/30' : typeColors[item.itemType] ?? typeColors.misc}`}>
+                      {item.customSlotItem
+                        ? (item.slotKey ? ({ head: 'Head', gauntlets: 'Gauntlets', boots: 'Boots', neck: 'Neck', ring1: 'Ring 1', ring2: 'Ring 2' } as Record<string, string>)[item.slotKey] ?? item.slotKey : 'Slot Item')
+                        : item.customArmor ? 'Custom Armor'
+                        : item.itemType === 'weapon' ? 'Weapon' : item.itemType === 'armor' ? 'Armor' : item.itemType === 'shield' ? 'Shield' : item.itemType === 'consumable' ? 'Consumable' : 'Misc'}
                     </span>
                   </div>
-                  {isSelected && isEquipable && canEdit && (
-                    <div className="mt-2" onClick={e => e.stopPropagation()}>
+                  {(item.description || item.customArmor || item.customSlotItem) && (
+                    <div className="absolute bottom-full left-0 mb-1.5 z-50 w-80 bg-dark-surface border border-gold/40 rounded shadow-2xl px-3 py-2.5 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity">
+                      <div className="text-gold font-display text-xs mb-1.5">{item.name}</div>
+                      {item.description && <p className="text-xs font-body text-gray-300 leading-relaxed mb-1.5">{item.description}</p>}
+                      {item.customArmor && (() => {
+                        const ca = item.customArmor!
+                        const lines: string[] = []
+                        lines.push(ca.category.charAt(0).toUpperCase() + ca.category.slice(1) + ' Armor')
+                        lines.push(`Base AC: ${ca.baseAC}${ca.category === 'heavy' ? ' (no DEX)' : ca.category === 'medium' ? ' + DEX (max +2)' : ' + DEX (full)'}`)
+                        if (ca.extraAC) lines.push(`Extra AC: +${ca.extraAC} (always applied)`)
+                        const bonusLines = [
+                          ...Object.entries(ca.saveBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()} Save: ${v >= 0 ? '+' : ''}${v}`),
+                          ...Object.entries(ca.skillBonuses ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? '+' : ''}${v}`),
+                          ...Object.entries(ca.statBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()}: ${v >= 0 ? '+' : ''}${v}`),
+                        ]
+                        return (
+                          <div className="space-y-0.5">
+                            {lines.map((l, i) => <div key={i} className="text-xs font-body text-gray-400">{l}</div>)}
+                            {bonusLines.length > 0 && <div className="border-t border-dark-border mt-1 pt-1 space-y-0.5">{bonusLines.map((l, i) => <div key={i} className="text-xs font-body text-purple-300">{l}</div>)}</div>}
+                          </div>
+                        )
+                      })()}
+                      {item.customSlotItem && (() => {
+                        const csi = item.customSlotItem!
+                        const slotLabel = ({ head: 'Head', gauntlets: 'Gauntlets', boots: 'Boots', neck: 'Neck', ring1: 'Ring 1', ring2: 'Ring 2' } as Record<string, string>)[item.slotKey ?? ''] ?? item.slotKey
+                        const lines: string[] = [`Slot: ${slotLabel}`]
+                        if (csi.armorType) lines.push(`Armor Type: ${csi.armorType.charAt(0).toUpperCase() + csi.armorType.slice(1)}`)
+                        if (csi.acBonus) lines.push(`AC Bonus: ${csi.acBonus >= 0 ? '+' : ''}${csi.acBonus}`)
+                        if (csi.atkBonus) lines.push(`Attack Bonus: ${csi.atkBonus >= 0 ? '+' : ''}${csi.atkBonus}`)
+                        if (csi.dmgBonus) lines.push(`Damage Bonus: ${csi.dmgBonus >= 0 ? '+' : ''}${csi.dmgBonus}`)
+                        if (csi.spellAtkBonus) lines.push(`Spell Attack: ${csi.spellAtkBonus >= 0 ? '+' : ''}${csi.spellAtkBonus}`)
+                        if (csi.spellDcBonus) lines.push(`Spell DC: ${csi.spellDcBonus >= 0 ? '+' : ''}${csi.spellDcBonus}`)
+                        const bonusLines = [
+                          ...Object.entries(csi.saveBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()} Save: ${v >= 0 ? '+' : ''}${v}`),
+                          ...Object.entries(csi.skillBonuses ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? '+' : ''}${v}`),
+                          ...Object.entries(csi.statBonuses ?? {}).map(([k, v]) => `${k.toUpperCase()}: ${v >= 0 ? '+' : ''}${v}`),
+                          ...Object.entries(csi.setStats ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${k.toUpperCase()} = ${v}`),
+                          ...Object.entries(csi.spellSlots ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `+${v} Lv${k} Spell Slot${v > 1 ? 's' : ''}`),
+                        ]
+                        return (
+                          <div className="space-y-0.5">
+                            {lines.map((l, i) => <div key={i} className="text-xs font-body text-gray-400">{l}</div>)}
+                            {bonusLines.length > 0 && <div className="border-t border-dark-border mt-1 pt-1 space-y-0.5">{bonusLines.map((l, i) => <div key={i} className="text-xs font-body text-purple-300">{l}</div>)}</div>}
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  )}
+                  {isSelected && isEquipable && canEdit && !isEquipped && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" onClick={e => e.stopPropagation()}>
                       <button
                         onClick={() => handleEquipFromInventory(item)}
                         className="px-3 py-1 bg-gold/90 text-dark-bg rounded font-display text-xs hover:bg-gold transition-colors"
                       >
-                        Equip{slots[item.slotKey!] ? ' (swap)' : ''}
+                        {canGoOffhand ? 'Main Hand' : 'Equip'}{slots[item.slotKey!] ? ' (swap)' : ''}
                       </button>
-                      {slots[item.slotKey!] && (() => {
+                      {canGoOffhand && (
+                        <button
+                          onClick={() => handleEquipFromInventory(item, 'offhand')}
+                          className="px-3 py-1 bg-sky-700/80 text-white rounded font-display text-xs hover:bg-sky-600 transition-colors"
+                        >
+                          Offhand{slots.offhand && slots.offhand !== '' ? ' (swap)' : ''}
+                        </button>
+                      )}
+                      {slots[item.slotKey!] && !canGoOffhand && (() => {
                         const cur = getItemForSlot(item.slotKey! as SlotKey, slots[item.slotKey!], inventory)
-                        return cur ? <span className="ml-2 text-xs font-body text-gray-500">replaces {cur.name}</span> : null
+                        return cur ? <span className="text-xs font-body text-gray-500">replaces {cur.name}</span> : null
                       })()}
+                    </div>
+                  )}
+                  {isSelected && isEquipable && canEdit && isEquipped && (
+                    <div className="mt-2" onClick={e => e.stopPropagation()}>
+                      <span className="text-xs font-body text-gray-500">Currently equipped — equip another weapon to swap.</span>
                     </div>
                   )}
                 </div>
@@ -1481,6 +1675,55 @@ export default function CharacterDetail() {
             </div>
           )
         })()}
+
+        {/* Custom Spells */}
+        {(character.characterFeatures.customSpells?.length ?? 0) > 0 && (() => {
+          const groups: Record<number, typeof character.characterFeatures.customSpells> = {}
+          for (const cs of character.characterFeatures.customSpells!) {
+            if (!groups[cs.level]) groups[cs.level] = []
+            groups[cs.level]!.push(cs)
+          }
+          const levels = Object.keys(groups).map(Number).sort((a, b) => a - b)
+          return (
+            <div>
+              <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">
+                Custom Spells ({character.characterFeatures.customSpells!.length})
+              </h2>
+              <div className="space-y-4">
+                {levels.map(lv => (
+                  <div key={lv}>
+                    <h3 className="text-gray-500 font-display text-[10px] uppercase tracking-wider mb-2">
+                      {lv === 0 ? 'Cantrips' : `${SPELL_LEVEL_ORDINALS[lv - 1]} Level`}
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                      {groups[lv]!.map(cs => (
+                        <SpellTooltip
+                          key={cs.id}
+                          spell={{ name: cs.name, level: cs.level, school: cs.school, description: cs.description, castingTime: cs.castingTime, range: cs.range, duration: cs.duration, concentration: cs.concentration }}
+                          isFree={false}
+                          customBadge
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
+
+        {/* Primal Companion */}
+        {character.characterFeatures.primalCompanion && (
+          <PrimalCompanionBlock
+            companion={character.characterFeatures.primalCompanion}
+            level={character.level}
+            proficiencyBonus={character.proficiencyBonus}
+            wis={character.wis}
+            canEdit={canEdit}
+            characterId={character.id}
+            onUpdate={updated => setCharacter(updated)}
+          />
+        )}
       </div>
 
       {dmEditOpen && character && (
@@ -1588,6 +1831,271 @@ export default function CharacterDetail() {
           </div>
         )
       })()}
+    </div>
+  )
+}
+
+// ── Primal Companion helpers ──────────────────────────────────────────────────
+
+function companionMaxHP(beastType: string, level: number, wisMod: number): number {
+  const hp = beastType === 'sky' ? 4 * level + wisMod : 5 * level + wisMod
+  return Math.max(1, hp)
+}
+
+const COMPANION_BASE_SCORES: Record<string, { str: number; dex: number; con: number; int: number; wis: number; cha: number }> = {
+  land: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 },
+  sea:  { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 },
+  sky:  { str: 6,  dex: 16, con: 13, int: 8, wis: 14, cha: 11 },
+}
+
+function PrimalCompanionBlock({
+  companion, level, proficiencyBonus, wis, canEdit, characterId, onUpdate
+}: {
+  companion: PrimalCompanion
+  level: number
+  proficiencyBonus: number
+  wis: number
+  canEdit: boolean
+  characterId: string
+  onUpdate: (c: Character) => void
+}) {
+  const [editingHP, setEditingHP] = useState(false)
+  const [hpInput, setHpInput] = useState(String(companion.currentHp))
+  const [savingHP, setSavingHP] = useState(false)
+
+  const wisMod = modNum(wis)
+  const spellAtkMod = proficiencyBonus + wisMod
+  const spellSaveDC = 8 + proficiencyBonus + wisMod
+  const ac = 13 + proficiencyBonus
+  const maxHP = companionMaxHP(companion.beastType, level, wisMod)
+  const scores = COMPANION_BASE_SCORES[companion.beastType]
+
+  const saves = [
+    { label: 'DEX', mod: modNum(scores.dex) + proficiencyBonus },
+    { label: 'CON', mod: modNum(scores.con) + proficiencyBonus },
+    { label: 'WIS', mod: modNum(scores.wis) + proficiencyBonus },
+  ]
+
+  let speedLine: string
+  let size: string
+  let attackName: string
+  let attackReach: string
+  let attackDamageDice: string
+  let specialName: string
+  let specialDesc: string
+  let hitDieName: string
+
+  if (companion.beastType === 'land') {
+    speedLine = '40 ft., Climb 40 ft.'
+    size = 'Medium'
+    attackName = 'Maul'
+    attackReach = '5 ft.'
+    attackDamageDice = '1d8'
+    hitDieName = 'd10'
+    specialName = 'Charge'
+    specialDesc = `If the beast moves 20+ ft. straight toward a creature and then hits it with Maul on the same turn, the target takes an extra 1d6 Slashing damage. If the creature is Large or smaller, it must succeed on a Strength saving throw (DC ${spellSaveDC}) or have the Prone condition.`
+  } else if (companion.beastType === 'sea') {
+    speedLine = '5 ft., Swim 60 ft.'
+    size = 'Medium'
+    attackName = 'Binding Strike'
+    attackReach = '10 ft.'
+    attackDamageDice = '1d6'
+    hitDieName = 'd10'
+    specialName = 'Amphibious & Binding Strike'
+    specialDesc = `Amphibious: Can breathe air and water. Binding Strike: On a hit, if the creature is Large or smaller, it has the Grappled condition (escape DC ${spellSaveDC}). Until this grapple ends, the beast's Speed is 0.`
+  } else {
+    speedLine = '10 ft., Fly 60 ft.'
+    size = 'Small'
+    attackName = 'Shred'
+    attackReach = '5 ft.'
+    attackDamageDice = '1d4'
+    hitDieName = 'd6'
+    specialName = 'Flyby'
+    specialDesc = "The beast doesn't provoke Opportunity Attacks when it flies out of an enemy's reach."
+  }
+
+  const atkStr = spellAtkMod >= 0 ? `+${spellAtkMod}` : `${spellAtkMod}`
+
+  async function saveHP() {
+    const val = Math.max(0, Math.min(maxHP, parseInt(hpInput) || 0))
+    setSavingHP(true)
+    try {
+      const res = await fetch(`/api/characters/${characterId}/companion-hp`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ currentHp: val }),
+      })
+      if (res.ok) {
+        const updated: Character = await res.json()
+        onUpdate(updated)
+      }
+    } finally {
+      setSavingHP(false)
+      setEditingHP(false)
+    }
+  }
+
+  const beastTypeLabel = companion.beastType === 'land' ? 'Beast of the Land' :
+    companion.beastType === 'sea' ? 'Beast of the Sea' : 'Beast of the Sky'
+  const hpPercent = Math.max(0, Math.min(100, (companion.currentHp / maxHP) * 100))
+
+  return (
+    <div>
+      <h2 className="text-gray-400 font-display text-xs uppercase tracking-widest mb-3">Primal Companion</h2>
+      <div className="bg-dark-card border border-dark-border rounded overflow-hidden">
+        {/* Header */}
+        <div className="px-4 py-3 border-b border-dark-border flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <span className="font-display text-white text-base">{companion.name}</span>
+            <span className="text-gray-400 font-body text-sm ml-2">({companion.animalType})</span>
+            <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-display uppercase border ${
+              companion.beastType === 'land' ? 'bg-green-900/30 text-green-300 border-green-700/40' :
+              companion.beastType === 'sea'  ? 'bg-blue-900/30 text-blue-300 border-blue-700/40' :
+              'bg-sky-900/30 text-sky-300 border-sky-700/40'
+            }`}>{beastTypeLabel}</span>
+          </div>
+          <div className="text-xs font-body text-gray-500">{size} Beast</div>
+        </div>
+
+        {/* HP bar + AC + Speed */}
+        <div className="px-4 py-3 border-b border-dark-border flex flex-wrap gap-5 items-center">
+          {/* HP */}
+          <div className="flex-1 min-w-[180px]">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-gray-500 font-display text-xs uppercase tracking-wide">HP</span>
+              {canEdit && !editingHP && (
+                <button
+                  onClick={() => { setHpInput(String(companion.currentHp)); setEditingHP(true) }}
+                  className="text-xs font-body text-gray-600 hover:text-gold transition-colors"
+                >
+                  edit
+                </button>
+              )}
+            </div>
+            {editingHP ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number" min={0} max={maxHP}
+                  value={hpInput}
+                  onChange={e => setHpInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') saveHP(); if (e.key === 'Escape') setEditingHP(false) }}
+                  className="w-20 bg-dark-bg border border-gold/40 rounded px-2 py-1 text-white font-display text-sm text-center focus:outline-none"
+                  autoFocus
+                />
+                <span className="text-gray-500 font-body text-xs">/ {maxHP}</span>
+                <button onClick={saveHP} disabled={savingHP} className="text-xs font-body text-gold hover:text-gold-light">
+                  {savingHP ? '…' : 'Save'}
+                </button>
+                <button onClick={() => setEditingHP(false)} className="text-xs font-body text-gray-600 hover:text-white">
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-1">
+                  <span className={`font-display text-xl ${companion.currentHp <= maxHP * 0.25 ? 'text-red-400' : companion.currentHp <= maxHP * 0.5 ? 'text-yellow-400' : 'text-white'}`}>
+                    {companion.currentHp}
+                  </span>
+                  <span className="text-gray-500 font-body text-sm">/ {maxHP}</span>
+                </div>
+                <div className="mt-1 h-1.5 bg-dark-bg rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${hpPercent <= 25 ? 'bg-red-500' : hpPercent <= 50 ? 'bg-yellow-500' : 'bg-green-500'}`}
+                    style={{ width: `${hpPercent}%` }}
+                  />
+                </div>
+                <div className="text-gray-600 font-body text-[10px] mt-0.5">
+                  Heals on Short Rest: ~{proficiencyBonus * (companion.beastType === 'sky' ? 3 : 5) + wisMod} ({hitDieName} × PB + WIS)
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* AC */}
+          <div className="text-center">
+            <div className="text-gray-500 font-display text-xs uppercase tracking-wide mb-1">AC</div>
+            <div className="text-white font-display text-xl">{ac}</div>
+            <div className="text-gray-600 font-body text-[10px]">13 + PB</div>
+          </div>
+
+          {/* Speed */}
+          <div>
+            <div className="text-gray-500 font-display text-xs uppercase tracking-wide mb-1">Speed</div>
+            <div className="text-gray-200 font-body text-sm">{speedLine}</div>
+          </div>
+        </div>
+
+        {/* Ability scores */}
+        <div className="px-4 py-3 border-b border-dark-border">
+          <div className="grid grid-cols-6 gap-1 text-center">
+            {(['str', 'dex', 'con', 'int', 'wis', 'cha'] as const).map(ab => (
+              <div key={ab} className="bg-dark-bg rounded py-1.5">
+                <div className="text-gray-600 font-display text-[10px]">{ab.toUpperCase()}</div>
+                <div className="text-white font-display text-sm">{scores[ab]}</div>
+                <div className="text-gold font-body text-[10px]">{modifier(scores[ab])}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Saves + Skills */}
+        <div className="px-4 py-3 border-b border-dark-border flex flex-wrap gap-x-6 gap-y-1 text-xs font-body">
+          <div>
+            <span className="text-gray-500 font-display uppercase tracking-wide text-[10px] block mb-0.5">Saving Throws</span>
+            <span className="text-gray-300">
+              {saves.map(s => `${s.label} ${s.mod >= 0 ? '+' : ''}${s.mod}`).join(', ')}
+            </span>
+          </div>
+          <div>
+            <span className="text-gray-500 font-display uppercase tracking-wide text-[10px] block mb-0.5">Skills</span>
+            <span className="text-gray-300">
+              Perception {modNum(scores.wis) + proficiencyBonus >= 0 ? '+' : ''}{modNum(scores.wis) + proficiencyBonus},
+              {' '}Stealth {(companion.beastType === 'sky' ? modNum(scores.dex) : modNum(scores.dex)) + proficiencyBonus >= 0 ? '+' : ''}{(companion.beastType === 'sky' ? modNum(scores.dex) : modNum(scores.dex)) + proficiencyBonus}
+            </span>
+          </div>
+        </div>
+
+        {/* Spell attack + save DC */}
+        <div className="px-4 py-3 border-b border-dark-border flex flex-wrap gap-x-6 gap-y-1 text-xs font-body">
+          <div>
+            <span className="text-gray-500 font-display uppercase tracking-wide text-[10px] block mb-0.5">Spell Attack Modifier</span>
+            <span className="text-gold font-display">{atkStr}</span>
+            <span className="text-gray-600 ml-1">(PB +{proficiencyBonus} + WIS {wisMod >= 0 ? `+${wisMod}` : wisMod})</span>
+          </div>
+          <div>
+            <span className="text-gray-500 font-display uppercase tracking-wide text-[10px] block mb-0.5">Spell Save DC</span>
+            <span className="text-purple-300 font-display">{spellSaveDC}</span>
+            <span className="text-gray-600 ml-1">(8 + PB + WIS)</span>
+          </div>
+        </div>
+
+        {/* Special ability */}
+        <div className="px-4 py-3 border-b border-dark-border">
+          <div className="text-gray-500 font-display text-[10px] uppercase tracking-wide mb-1">Special: {specialName}</div>
+          <p className="text-xs font-body text-gray-400 leading-relaxed">{specialDesc}</p>
+        </div>
+
+        {/* Attack */}
+        <div className="px-4 py-3">
+          <div className="text-gray-500 font-display text-[10px] uppercase tracking-wide mb-1">Actions</div>
+          <div className="flex items-start gap-4 flex-wrap">
+            <span className="font-display text-sm text-white min-w-[100px]">{attackName}</span>
+            <div className="flex gap-5 flex-wrap text-xs font-body">
+              <div>
+                <span className="text-gray-500 mr-1">Melee Weapon Attack</span>
+                <span className="text-gold font-display">{atkStr}</span>
+                <span className="text-gray-600 ml-1">reach {attackReach}</span>
+              </div>
+              <div>
+                <span className="text-gray-500 mr-1">Damage</span>
+                <span className="text-crimson-light font-display">{attackDamageDice} + {wisMod}</span>
+                <span className="text-gray-600 ml-1">Slashing</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

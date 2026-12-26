@@ -56,6 +56,12 @@ func (h *Handler) doLongRest(charID string, actor *ContextUser) error {
 		c.CharacterFeatures.NeedsPrepareSpells = true
 	}
 
+	// Restore companion to full HP on long rest
+	if pc := c.CharacterFeatures.PrimalCompanion; pc != nil {
+		wisMod := modNum(c.Wis)
+		pc.CurrentHP = primalCompanionMaxHP(pc.BeastType, c.Level, wisMod)
+	}
+
 	return h.saveRestState(charID, &c)
 }
 
@@ -86,6 +92,24 @@ func (h *Handler) doShortRest(charID string) error {
 	// Battle Master: Short Rest restores ALL superiority dice
 	if c.CharacterFeatures.SuperiorityDiceMax > 0 {
 		c.CharacterFeatures.SuperiorityDiceRemaining = c.CharacterFeatures.SuperiorityDiceMax
+	}
+
+	// Heal companion on short rest: roll PB dice of companion's hit die + WIS mod
+	if pc := c.CharacterFeatures.PrimalCompanion; pc != nil {
+		wisMod := modNum(c.Wis)
+		maxHp := primalCompanionMaxHP(pc.BeastType, c.Level, wisMod)
+		hitDieAvg := 5 // d10 for land/sea (avg ~5.5 → 5)
+		if pc.BeastType == "sky" {
+			hitDieAvg = 3 // d6 for sky (avg ~3.5 → 3)
+		}
+		heal := c.ProficiencyBonus*hitDieAvg + wisMod
+		if heal < 1 {
+			heal = 1
+		}
+		pc.CurrentHP += heal
+		if pc.CurrentHP > maxHp {
+			pc.CurrentHP = maxHp
+		}
 	}
 
 	return h.saveRestState(charID, &c)

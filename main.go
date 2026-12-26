@@ -59,8 +59,26 @@ func main() {
 		r.With(h.RequireAuth).Post("/characters/{id}/long-rest", h.LongRest)
 		r.With(h.RequireAuth).Post("/characters/{id}/short-rest", h.ShortRest)
 		r.With(h.RequireAuth).Post("/characters/{id}/prepare-spells", h.ConfirmSpellPreparation)
+		r.With(h.RequireAuth).Put("/characters/{id}/companion-hp", h.UpdateCompanionHP)
 		r.With(h.RequireAuth).Post("/campaigns/{id}/long-rest", h.CampaignLongRest)
 		r.With(h.RequireAuth).Post("/campaigns/{id}/short-rest", h.CampaignShortRest)
+
+		// Item library — DM-managed
+		r.With(h.OptionalAuth).Get("/item-library", h.ListItemLibrary)
+		r.With(h.OptionalAuth).Post("/item-library", h.SaveItemLibrary)
+		r.With(h.OptionalAuth).Delete("/item-library/{id}", h.DeleteItemLibrary)
+
+		// Creature library
+		r.With(h.OptionalAuth).Get("/creatures", h.ListCreatures)
+		r.With(h.OptionalAuth).Post("/creatures", h.SaveCreature)
+		r.With(h.OptionalAuth).Delete("/creatures/{id}", h.DeleteCreature)
+
+		// Battles
+		r.With(h.OptionalAuth).Post("/campaigns/{id}/battles", h.StartBattle)
+		r.With(h.OptionalAuth).Get("/campaigns/{id}/battles/active", h.GetActiveBattle)
+		r.With(h.OptionalAuth).Put("/battles/{battleId}", h.UpdateBattle)
+		r.With(h.OptionalAuth).Delete("/battles/{battleId}", h.EndBattle)
+		r.With(h.OptionalAuth).Put("/battles/{battleId}/hp", h.UpdateBattleHP)
 
 		// Reference data — public
 		r.Get("/feats", h.ListFeats)
@@ -80,6 +98,8 @@ func main() {
 		r.With(h.OptionalAuth).Patch("/campaigns/{id}/files/{fileId}", h.UpdateCampaignFileVisibility)
 		r.With(h.OptionalAuth).Put("/campaigns/{id}/restrictions", h.UpdateCampaignRestrictions)
 		r.With(h.OptionalAuth).Get("/campaigns/{id}/characters", h.ListCampaignCharacters)
+		r.With(h.OptionalAuth).Get("/campaigns/{id}/archive", h.ListArchive)
+		r.With(h.OptionalAuth).Post("/campaigns/{id}/archive", h.CreateArchiveEntry)
 
 		// Campaign join flow — require auth
 		r.With(h.RequireAuth).Post("/campaigns/{id}/request-join", h.RequestJoin)

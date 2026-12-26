@@ -238,7 +238,12 @@ export default function LevelUp() {
       : (WEAPON_MASTERY_GAINS[cls]?.[newLvl] ?? 0) > 0
     if (willGainMasteries) result.push('weaponMastery')
 
-    if (cls === 'Warlock') result.push('invocations')
+    if (cls === 'Warlock') {
+      const gained = newClass
+        ? (WARLOCK_INVOCATIONS_KNOWN[1] ?? 2)
+        : (WARLOCK_INVOCATIONS_KNOWN[newLvl] ?? 0) - (WARLOCK_INVOCATIONS_KNOWN[newLvl - 1] ?? 0)
+      if (gained > 0) result.push('invocations')
+    }
 
     // Only add spells step when this class can actually access spells at this level
     const castType = CLASS_SPELLCASTING[cls]

@@ -23,20 +23,64 @@ export interface CustomWeaponDef {
   extraDamage: ExtraDamageEntry[]
 }
 
+export interface CustomArmorDef {
+  baseAC: number
+  category: 'clothing' | 'light' | 'medium' | 'heavy'
+  extraAC: number
+  saveBonuses: Record<string, number>
+  skillBonuses: Record<string, number>
+  statBonuses: Record<string, number>
+}
+
+export interface CustomSlotItemDef {
+  acBonus: number
+  armorType?: 'light' | 'medium' | 'heavy'
+  saveBonuses: Record<string, number>
+  skillBonuses: Record<string, number>
+  atkBonus: number
+  dmgBonus: number
+  statBonuses: Record<string, number>
+  setStats: Record<string, number>
+  spellSlots: Record<string, number>
+  spellAtkBonus: number
+  spellDcBonus: number
+}
+
 export interface InventoryItem {
   id: string
   name: string
   itemType: 'weapon' | 'armor' | 'shield' | 'consumable' | 'misc'
-  refId?: string      // references WEAPONS.id or ARMORS.id or 'shield' or own id for custom weapons
-  slotKey?: 'melee' | 'offhand' | 'ranged' | 'chest'
+  refId?: string
+  slotKey?: 'melee' | 'offhand' | 'ranged' | 'chest' | 'head' | 'gauntlets' | 'boots' | 'neck' | 'ring1' | 'ring2'
   quantity: number
   description?: string
   customWeapon?: CustomWeaponDef
+  customArmor?: CustomArmorDef
+  customSlotItem?: CustomSlotItemDef
 }
 
 export interface CustomFeat {
   name: string
   description: string
+}
+
+export interface CustomSpell {
+  id: string
+  name: string
+  level: number
+  school: string
+  castingTime: string
+  range: string
+  duration: string
+  concentration: boolean
+  description: string
+}
+
+export interface PrimalCompanion {
+  beastType: 'land' | 'sea' | 'sky'
+  name: string
+  animalType: string
+  currentHp: number
 }
 
 export interface CharacterFeatures {
@@ -54,6 +98,8 @@ export interface CharacterFeatures {
   maneuvers: string[]
   superiorityDiceMax: number
   superiorityDiceRemaining: number
+  primalCompanion?: PrimalCompanion
+  customSpells?: CustomSpell[]
 }
 
 export interface Character {

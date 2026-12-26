@@ -94,6 +94,7 @@ export const WEAPON_MASTERY_GAINS: Record<string, Record<number, number>> = {
 
 // Class levels at which that class grants ASI or Feat
 export const ASI_LEVELS: Record<string, number[]> = {
+  Artificer: [4, 8, 12, 16, 19],
   Barbarian: [4, 8, 12, 16, 19],
   Bard:      [4, 8, 12, 16, 19],
   Cleric:    [4, 8, 12, 16, 19],
@@ -218,6 +219,7 @@ export const FEAT_SPELL_GRANTS: Record<string, FeatSpellGrant> = {
 
 // Class level at which a character chooses their subclass
 export const SUBCLASS_LEVEL: Record<string, number> = {
+  Artificer: 3,
   Barbarian: 3, Bard: 3, Cleric: 3, Druid: 3, Fighter: 3,
   Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 3,
   Warlock: 3, Wizard: 3,
@@ -225,9 +227,10 @@ export const SUBCLASS_LEVEL: Record<string, number> = {
 
 // ── Spellcasting ──────────────────────────────────────────────────────────────
 
-export type SpellcastingType = 'full' | 'half' | 'warlock' | 'none'
+export type SpellcastingType = 'full' | 'half' | 'artificer' | 'warlock' | 'none'
 
 export const CLASS_SPELLCASTING: Record<string, SpellcastingType> = {
+  Artificer: 'artificer',
   Barbarian: 'none', Fighter: 'none', Monk: 'none', Rogue: 'none',
   Bard: 'full', Cleric: 'full', Druid: 'full', Sorcerer: 'full', Wizard: 'full',
   Paladin: 'half', Ranger: 'half',
@@ -235,6 +238,7 @@ export const CLASS_SPELLCASTING: Record<string, SpellcastingType> = {
 }
 
 export const CLASS_SPELLCASTING_ABILITY: Record<string, string> = {
+  Artificer: 'INT',
   Bard: 'CHA', Cleric: 'WIS', Druid: 'WIS',
   Paladin: 'CHA', Ranger: 'WIS',
   Sorcerer: 'CHA', Warlock: 'CHA', Wizard: 'INT',
@@ -252,6 +256,11 @@ export function maxSpellLevel(classLevel: number, type: SpellcastingType): numbe
     const table = [0,1,1,1,2,2,3,3,4,4,5,5,5,5,5,5,5,5,5,5]
     return table[Math.min(classLevel, 20) - 1]
   }
+  if (type === 'artificer') {
+    // Half-caster that starts at level 1 (not 2)
+    const table = [1,1,1,1,2,2,3,3,4,4,5,5,5,5,5,5,5,5,5,5]
+    return table[Math.min(classLevel, 20) - 1]
+  }
   if (type === 'warlock') {
     const table = [1,1,2,2,3,3,4,4,5,5,5,5,5,5,5,5,5,5,5,5]
     return table[Math.min(classLevel, 20) - 1]
@@ -261,6 +270,7 @@ export function maxSpellLevel(classLevel: number, type: SpellcastingType): numbe
 
 // Starting spells (cantrips + spells) for character creation
 export const STARTING_SPELLS: Partial<Record<string, { cantrips: number; spells: number }>> = {
+  Artificer: { cantrips: 2, spells: 2 },
   Bard:     { cantrips: 2, spells: 4 },
   Cleric:   { cantrips: 3, spells: 3 },
   Druid:    { cantrips: 2, spells: 2 },
@@ -280,7 +290,7 @@ export const WARLOCK_INVOCATIONS_KNOWN: Record<number, number> = {
 export const HIT_DICE: Record<string, number> = {
   Barbarian: 12,
   Fighter: 10, Paladin: 10, Ranger: 10,
-  Bard: 8, Cleric: 8, Druid: 8, Monk: 8, Rogue: 8, Warlock: 8,
+  Artificer: 8, Bard: 8, Cleric: 8, Druid: 8, Monk: 8, Rogue: 8, Warlock: 8,
   Sorcerer: 6, Wizard: 6,
 }
 
@@ -340,6 +350,31 @@ export interface LevelFeatureDef {
 }
 
 export const CLASS_LEVEL_FEATURES: Record<string, Record<number, LevelFeatureDef[]>> = {
+  Artificer: {
+    1:  [{ name: 'Magical Tinkering', description: 'Touch a Tiny nonmagical object as an action to give it a magical effect: emit light (5 ft), emit a recorded sound, give off an odor or nonverbal message, or display a static visual.' },
+         { name: 'Spellcasting', description: 'Cast Artificer spells using INT. Requires tinker\'s tools or other artisan\'s tools as a spellcasting focus.', isChoice: true }],
+    2:  [{ name: 'Infuse Item', description: 'Infuse a nonmagical item with a magic infusion formula. You learn 4 Infusions and can have 2 active at once; active count scales with level.' },
+         { name: 'The Right Tool for the Job', description: 'Spend 1 hour and 10 gp to magically craft a set of artisan\'s tools into any other set of artisan\'s tools.' }],
+    3:  [{ name: 'Artificer Specialist', description: 'Choose your Artificer subclass (Alchemist, Artillerist, Battle Smith, or Armorer).', isChoice: true },
+         { name: 'Flash of Genius', description: 'When a creature within 30 ft fails a check or save, use your reaction to add your INT mod to the roll (uses = INT mod, recharge on Long Rest).' }],
+    4:  [{ name: 'Ability Score Improvement', description: '+2 to one ability score, or +1 to two, or choose a feat.', isChoice: true }],
+    5:  [{ name: 'Artificer Specialist Feature', description: 'You gain a feature from your Artificer Specialist subclass.' },
+         { name: 'Extra Attack', description: 'Attack twice instead of once when you take the Attack action.' }],
+    6:  [{ name: 'Tool Expertise', description: 'Your proficiency bonus is doubled for any ability check that uses your proficiency with a tool.' }],
+    7:  [{ name: 'Flash of Genius (improved)', description: 'You can now also add your INT modifier to attack rolls when using Flash of Genius.' }],
+    8:  [{ name: 'Ability Score Improvement', description: '+2 to one ability score, or +1 to two, or choose a feat.', isChoice: true }],
+    9:  [{ name: 'Artificer Specialist Feature', description: 'You gain a feature from your Artificer Specialist subclass.' }],
+    10: [{ name: 'Magic Item Adept', description: 'Craft magic items in one-quarter the normal time and at half cost. Attune to 4 magic items (instead of 3).' }],
+    11: [{ name: 'Spell-Storing Item', description: 'After a Long Rest, store a 1st- or 2nd-level Artificer spell in an item. Any creature can use the item to cast the spell (uses = 2 × INT mod, recharge daily).' }],
+    12: [{ name: 'Ability Score Improvement', description: '+2 to one ability score, or +1 to two, or choose a feat.', isChoice: true }],
+    13: [{ name: 'Artificer Specialist Feature', description: 'You gain a feature from your Artificer Specialist subclass.' }],
+    14: [{ name: 'Magic Item Savant', description: 'Attune to 5 magic items. Ignore class, race, spell, and level requirements on magic items.' }],
+    15: [{ name: 'Artificer Specialist Feature', description: 'You gain a feature from your Artificer Specialist subclass.' }],
+    16: [{ name: 'Ability Score Improvement', description: '+2 to one ability score, or +1 to two, or choose a feat.', isChoice: true }],
+    18: [{ name: 'Magic Item Master', description: 'Attune to 6 magic items.' }],
+    19: [{ name: 'Ability Score Improvement', description: '+2 to one ability score, or +1 to two, or choose a feat.', isChoice: true }],
+    20: [{ name: 'Soul of Artifice', description: '+1 to all saving throws per attuned magic item (max +6). When you drop to 0 HP, end one of your infusions to drop to 1 HP instead (reaction).' }],
+  },
   Barbarian: {
     1:  [{ name: 'Rage', description: 'Bonus action — enter a rage. Advantage on STR checks/saves, STR attack bonus, resistance to bludgeoning/piercing/slashing.' },
          { name: 'Unarmored Defense', description: 'AC = 10 + DEX mod + CON mod while not wearing armor.' },
@@ -553,6 +588,30 @@ export const SPELL_SLOTS_HALF: number[][] = [
   [4,3,3,3,2],  // 20
 ]
 
+// Artificer spell slots by class level (half-caster shifted 1 level earlier — starts at level 1)
+export const SPELL_SLOTS_ARTIFICER: number[][] = [
+  [2,0,0,0,0],  // 1
+  [2,0,0,0,0],  // 2
+  [3,0,0,0,0],  // 3
+  [3,0,0,0,0],  // 4
+  [4,2,0,0,0],  // 5
+  [4,2,0,0,0],  // 6
+  [4,3,0,0,0],  // 7
+  [4,3,0,0,0],  // 8
+  [4,3,2,0,0],  // 9
+  [4,3,2,0,0],  // 10
+  [4,3,3,0,0],  // 11
+  [4,3,3,0,0],  // 12
+  [4,3,3,1,0],  // 13
+  [4,3,3,1,0],  // 14
+  [4,3,3,2,0],  // 15
+  [4,3,3,2,0],  // 16
+  [4,3,3,3,1],  // 17
+  [4,3,3,3,1],  // 18
+  [4,3,3,3,2],  // 19
+  [4,3,3,3,2],  // 20
+]
+
 // Warlock pact magic by class level (Short Rest recharge)
 export const WARLOCK_PACT_SLOTS: { slots: number; spellLevel: number }[] = [
   { slots: 1, spellLevel: 1 },  // 1
@@ -589,6 +648,7 @@ export function getSpellSlotInfo(classLevels: Record<string, number>): SpellSlot
   let effectiveCasterLevel = 0
   let fullCasterCount = 0
   let halfCasterLevel = 0
+  let artificerLevel = 0
 
   for (const [cls, lv] of classes) {
     const castType = CLASS_SPELLCASTING[cls]
@@ -598,6 +658,9 @@ export function getSpellSlotInfo(classLevels: Record<string, number>): SpellSlot
     } else if (castType === 'half') {
       effectiveCasterLevel += Math.floor(lv / 2)
       halfCasterLevel = lv
+    } else if (castType === 'artificer') {
+      effectiveCasterLevel += Math.ceil(lv / 2)
+      artificerLevel = lv
     } else if (castType === 'warlock') {
       warlockLevel = lv
     }
@@ -605,8 +668,12 @@ export function getSpellSlotInfo(classLevels: Record<string, number>): SpellSlot
 
   let combined: number[] = [0,0,0,0,0,0,0,0,0]
   if (effectiveCasterLevel > 0) {
-    const isOnlyHalfCaster = halfCasterLevel > 0 && fullCasterCount === 0
-    if (isOnlyHalfCaster) {
+    const isOnlyArtificer = artificerLevel > 0 && halfCasterLevel === 0 && fullCasterCount === 0
+    const isOnlyHalfCaster = halfCasterLevel > 0 && fullCasterCount === 0 && artificerLevel === 0
+    if (isOnlyArtificer) {
+      const row = SPELL_SLOTS_ARTIFICER[Math.min(artificerLevel, 20) - 1]
+      combined = [...row, ...new Array(9 - row.length).fill(0)]
+    } else if (isOnlyHalfCaster) {
       const row = SPELL_SLOTS_HALF[Math.min(halfCasterLevel, 20) - 1]
       combined = [...row, ...new Array(9 - row.length).fill(0)]
     } else {
@@ -626,6 +693,7 @@ export function getSpellSlotInfo(classLevels: Record<string, number>): SpellSlot
 
 // Cantrips known by class and class level (index = level - 1)
 export const CANTRIPS_KNOWN: Record<string, number[]> = {
+  Artificer:[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
   Bard:     [2,2,2,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4,4,4],
   Cleric:   [3,3,3,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5],
   Druid:    [2,2,2,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4,4,4],
@@ -646,6 +714,7 @@ export const SPELLS_KNOWN_TABLE: Partial<Record<string, number[]>> = {
 export type SpellcastingStyle = 'known' | 'prepared' | 'wizard' | 'none'
 
 export const CLASS_SPELLCASTING_STYLE: Record<string, SpellcastingStyle> = {
+  Artificer: 'prepared',
   Bard: 'known', Ranger: 'known', Sorcerer: 'known', Warlock: 'known',
   Cleric: 'prepared', Druid: 'prepared', Paladin: 'prepared',
   Wizard: 'wizard',
@@ -664,7 +733,9 @@ export function getSpellLimit(
   if (style === 'known') {
     spells = SPELLS_KNOWN_TABLE[cls]?.[Math.min(classLevel, 20) - 1] ?? 0
   } else if (style === 'prepared') {
-    if (cls === 'Paladin') {
+    if (cls === 'Artificer') {
+      spells = Math.max(1, abilityMod + Math.ceil(classLevel / 2))
+    } else if (cls === 'Paladin') {
       spells = Math.max(1, abilityMod + Math.floor(classLevel / 2))
     } else {
       spells = Math.max(1, abilityMod + classLevel)

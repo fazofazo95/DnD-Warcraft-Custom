@@ -21,13 +21,48 @@ export interface ClassData {
 }
 
 export const SPELLCASTING_ABILITY: Record<string, 'int' | 'wis' | 'cha'> = {
+  Artificer: 'int',
   Bard: 'cha', Cleric: 'wis', Druid: 'wis', Paladin: 'cha',
   Ranger: 'wis', Sorcerer: 'cha', Warlock: 'cha', Wizard: 'int',
 }
 
-export const PREPARES_SPELLS = new Set(['Cleric', 'Druid', 'Paladin', 'Wizard'])
+export const PREPARES_SPELLS = new Set(['Artificer', 'Cleric', 'Druid', 'Paladin', 'Wizard'])
 
 export const CLASSES: ClassData[] = [
+  {
+    name: 'Artificer',
+    hitDie: 8,
+    primaryAbility: 'Intelligence',
+    savingThrows: ['con', 'int'],
+    armorProficiencies: ['Light armor', 'Medium armor', 'Shields'],
+    weaponProficiencies: ['Simple weapons', 'Hand crossbows', 'Heavy crossbows', 'Light crossbows'],
+    skillChoices: ['Arcana', 'History', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Sleight of Hand'],
+    numSkillChoices: 2,
+    spellcastingAbility: 'int',
+    prepareSpells: true,
+    features: [
+      { name: 'Magical Tinkering', level: 1, description: 'Touch a Tiny nonmagical object to give it one of these properties: emit light (5-ft radius), emit a recorded message up to 6 seconds, emit an odor or nonverbal sound continuously, or create a static visual effect. Up to INT modifier objects at once (min 1). The effect lasts indefinitely until you dismiss it or create a new one on the same object.' },
+      { name: 'Spellcasting', level: 1, description: 'INT-based half-caster (slots start at level 1, max 5th-level spells at level 17). You prepare a list of Artificer spells each Long Rest. Number of prepared spells = INT modifier + half your Artificer level (rounded up), minimum 1. Tool proficiency is required as a spellcasting focus.' },
+      { name: 'Infuse Item', level: 2, description: 'You can imbue mundane items with certain magical infusions. At L2: learn 4 Infusions, 2 active at once. Each infusion imbues one item (the item becomes a magic item). Infusions end when you die or when you imbue more items than your limit. Number of infusions known increases as you level: L6: 6 known, 3 active; L10: 8 known, 4 active; L14: 10 known, 5 active; L18: 12 known, 6 active. Options include: Enhanced Arcane Focus, Enhanced Defense, Enhanced Weapon, Homunculus Servant, Repeating Shot, Replicate Magic Item, Returning Weapon, Armor of Magical Strength, Bag of Holding, Boots of the Winding Path, Cap of Water Breathing, Cloak of the Manta Ray, Eyes of the Eagle, Gauntlets of Ogre Power, Gloves of Thievery, Headband of Intellect, Helm of Awareness, Lantern of Revealing, Pipes of Haunting, Ring of Water Walking.' },
+      { name: 'Artificer Specialist', level: 3, description: 'Choose your subclass: Alchemist, Artillerist, Battle Smith, or Armorer. Each grants unique tools, spells, and features.' },
+      { name: 'The Right Tool for the Job', level: 3, description: 'In 1 hour of work (which can be during a Short or Long Rest), you can magically produce a set of Artisan\'s Tools in an unoccupied space within 5 ft. This can only produce one set at a time; created tools vanish if you produce a new set.' },
+      { name: 'Arcane Jolt', level: 5, description: 'Once per turn when your Steel Defender or a magic weapon you\'re holding hits a target, you can channel magical energy: deal an extra 2d6 Force damage to the target, or restore 2d6 HP to one creature or construct within 30 ft of the target. Uses = INT modifier per Long Rest (min 1). Increases to 4d6 at L15.' },
+      { name: 'Extra Attack', level: 5, description: 'Attack twice whenever you take the Attack action.' },
+      { name: 'Tool Expertise', level: 6, description: 'Your proficiency bonus is doubled for any ability check using a tool you\'re proficient with.' },
+      { name: 'Flash of Genius', level: 7, description: 'Reaction: when you or another creature within 30 ft makes an ability check or saving throw, you can add your Intelligence modifier to the roll. Uses = INT modifier per Long Rest (min 1).' },
+      { name: 'Magic Item Adept', level: 10, description: 'You can attune to up to 4 magic items at once. You can craft a common or uncommon magic item in one quarter of the normal time for half the normal gold cost.' },
+      { name: 'Spell-Storing Item', level: 11, description: 'Once per Long Rest, you can store a L1 or L2 Artificer spell (1 action casting time) in a touched nonmagical weapon or suit of armor. The item holder can use it as an Action a number of times equal to twice your INT modifier (min 2). Store a new spell to clear the old one. If the holder lacks the spellcasting ability, their spellcasting ability is INT.' },
+      { name: 'Magic Item Savant', level: 14, description: 'You can attune to up to 5 magic items at once. You can ignore all class, race, spell, and level requirements on attuning to or using a magic item.' },
+      { name: 'Magic Item Master', level: 18, description: 'You can attune to up to 6 magic items at once.' },
+      { name: 'Epic Boon', level: 19, description: 'Gain an Epic Boon feat (or another feat).' },
+      { name: 'Soul of Artifice', level: 20, description: '+1 bonus to all saving throws per magic item you\'re currently attuned to (up to +6). When reduced to 0 HP, you can use a Reaction to end one of your Artificer infusions and drop to 1 HP instead. 1/Long Rest.' },
+      { name: 'Subclasses', isSubclassHeader: true, description: '' },
+      { name: 'Alchemist', description: 'L3: Alchemist Spells (always prepared: Healing Word, Ray of Sickness, Flaming Sphere, Melf\'s Acid Arrow, Gaseous Form, Mass Healing Word, Blight, Death Ward, Cloudkill, Raise Dead). L3: Experimental Elixir — craft a free random elixir per Long Rest (healing, swiftness, resilience, boldness, flight, or transformation); make additional elixirs by expending spell slots. L5: Alchemical Savant — +INT mod to acid/fire/necrotic/poison damage or healing from Alchemist spells. L9: Restorative Reagents — Lesser Restoration at will (using a tool, no slot); targets gain 2d6+INT mod Temp HP. L15: Chemical Mastery — Greater Restoration and Heal each once per Long Rest for free.' },
+      { name: 'Artillerist', description: 'L3: Artillerist Spells (always prepared: Shield, Thunderwave, Scorching Ray, Shatter, Fireball, Wind Wall, Ice Storm, Wall of Fire, Cone of Cold, Wall of Force). L3: Eldritch Cannon — 1-hour ritual or action (once/SR): create a Small or Tiny cannon in an unoccupied space within 5 ft. Types: Flamethrower (15-ft Cone, 2d8 Fire, DEX save), Force Ballista (120-ft ray, 2d8 Force + push 5 ft), Protector (10-ft radius, 1d8+INT Temp HP each turn). Cannon lasts 1 hour, can move 15 ft as Bonus Action; at L9: use a Bonus Action to activate it. At L15: 2 cannons at once. L5: Arcane Firearm — imbue wand/staff/rod: when you cast an Artificer spell through it, deal +1d8 damage of the spell\'s type. L9: Explosive Cannon — Eldritch Cannon deals +1d8; can detonate it for 3d8 Force in 20-ft radius (DEX save). L15: Fortified Position — Protector cannon also grants +2 AC; deploy 2 cannons from same action.' },
+      { name: 'Battle Smith', description: 'L3: Battle Smith Spells (always prepared: Heroism, Shield, Branding Smite, Warding Bond, Aura of Vitality, Conjure Barrage, Aura of Purity, Fire Shield, Banishing Smite, Mass Cure Wounds). L3: Battle Ready — proficiency with martial weapons; use INT for attack and damage with magic weapons. L3: Steel Defender — 1-hour ritual (once/LR or spell slot): construct companion with AC = 15, HP = 2+INT mod+5×Artificer level. Can Deflect Attack (Reaction, reduce damage by 1d4+INT), Repair (3/day, heal self for 2d8+PB), and Force-Empowered Rend (melee, 1d8+PB Force). Its initiative = yours –5; uses your Bonus Action to Dash/Disengage/Help; attacks use your spell attack bonus. L9: Arcane Jolt also works through Defender\'s attacks; Defender gains +2 bonus to attack/damage. L15: Improved Defender — Deflect Attack reduces by 1d4+INT mod+PB; Repair heals 4d8+PB.' },
+      { name: 'Armorer', description: 'L3: Armorer Spells (always prepared: Magic Missile, Thunderwave, Mirror Image, Shatter, Hypnotic Pattern, Lightning Bolt, Fire Shield, Greater Invisibility, Passwall, Wall of Force). L3: Arcane Armor — your armor becomes a spell focus; can don/doff it as an Action; it provides AC even if you lack proficiency; it can\'t be removed against your will. L3: Armor Model — choose Guardian (Thunder Gauntlets deal 1d8 Thunder, disadvantage on attacks vs. others; Defensive Field Bonus Action: 1d8+PB Temp HP, PB uses/LR) or Infiltrator (Lightning Launcher 90-ft, 1d6 Lightning +1d6 extra 1/turn; Dampening Field Advantage on Stealth). L9: Extra Repulsion — Thunder Gauntlets push 15 ft; Lightning Launcher has blinded 1 round. L15: Perfected Armor — Guardian: 60-ft Reaction charge; Infiltrator: Stealth Advantage, +2d6 Lighting on first attack.' },
+    ],
+  },
   {
     name: 'Barbarian',
     hitDie: 12,

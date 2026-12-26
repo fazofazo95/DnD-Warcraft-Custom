@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
-import type { Character, InventoryItem, CustomFeat, ExtraDamageEntry, CustomWeaponDef } from '../types/character'
-import { ABILITY_NAMES, ABILITY_LABELS } from '../types/character'
+import type { Character, InventoryItem, CustomFeat, CustomSpell, ExtraDamageEntry, CustomWeaponDef, CustomArmorDef, CustomSlotItemDef, PrimalCompanion } from '../types/character'
+import { ABILITY_NAMES, ABILITY_LABELS, modNum } from '../types/character'
 import { ALL_SKILLS } from '../data/skills'
 import { ARMORS, WEAPONS, SHIELD } from '../data/equipment'
 
@@ -29,7 +29,7 @@ type SpellInfo = {
   description: string; castingTime: string; range: string; duration: string; concentration: boolean
 }
 
-type Tab = 'stats' | 'skills' | 'feats' | 'spells' | 'inventory' | 'maneuvers'
+type Tab = 'stats' | 'skills' | 'feats' | 'spells' | 'inventory' | 'maneuvers' | 'companion'
 
 interface Props {
   character: Character
@@ -68,12 +68,21 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
   const [spellsKnown, setSpellsKnown] = useState<string[]>([...character.spellsKnown])
   const [freeSpells, setFreeSpells] = useState<string[]>([...(character.characterFeatures.freeSpells ?? [])])
   const [spellSearch, setSpellSearch] = useState('')
+  const [customSpells, setCustomSpells] = useState<CustomSpell[]>([...(character.characterFeatures.customSpells ?? [])])
+  const BLANK_CUSTOM_SPELL: Omit<CustomSpell, 'id'> = { name: '', level: 0, school: '', castingTime: '1 action', range: '30 ft.', duration: 'Instantaneous', concentration: false, description: '' }
+  const [newSpell, setNewSpell] = useState<Omit<CustomSpell, 'id'>>({ ...BLANK_CUSTOM_SPELL })
 
   // ── Maneuvers ──────────────────────────────────────────────────────────────
   const [maneuvers, setManeuvers] = useState<string[]>([...(character.characterFeatures.maneuvers ?? [])])
   const [superiorityDiceMax, setSuperiorityDiceMax] = useState(character.characterFeatures.superiorityDiceMax ?? 0)
   const [maneuverSearch, setManeuverSearch] = useState('')
   const [allManeuvers, setAllManeuvers] = useState<{ name: string; description: string }[]>([])
+
+  // ── Primal Companion ───────────────────────────────────────────────────────
+  const [companion, setCompanion] = useState<PrimalCompanion | null>(character.characterFeatures.primalCompanion ?? null)
+  const [companionBeastType, setCompanionBeastType] = useState<'land' | 'sea' | 'sky'>(character.characterFeatures.primalCompanion?.beastType ?? 'land')
+  const [companionName, setCompanionName] = useState(character.characterFeatures.primalCompanion?.name ?? '')
+  const [companionAnimalType, setCompanionAnimalType] = useState(character.characterFeatures.primalCompanion?.animalType ?? '')
 
   // ── Inventory ──────────────────────────────────────────────────────────────
   const [inventory, setInventory] = useState<InventoryItem[]>([...character.inventory])
@@ -85,12 +94,44 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
 
   // ── Custom weapon builder ──────────────────────────────────────────────────
   const [cwName, setCwName] = useState('')
+  const [cwDescription, setCwDescription] = useState('')
   const [cwDamageDice, setCwDamageDice] = useState('1d8')
   const [cwDamageType, setCwDamageType] = useState('Slashing')
   const [cwCategory, setCwCategory] = useState<CustomWeaponDef['category']>('martial_melee')
   const [cwTags, setCwTags] = useState<string[]>([])
   const [cwEnchant, setCwEnchant] = useState(0)
   const [cwExtras, setCwExtras] = useState<ExtraDamageEntry[]>([])
+
+  // ── Custom armor builder ───────────────────────────────────────────────────
+  const [caName, setCaName] = useState('')
+  const [caDescription, setCaDescription] = useState('')
+  const [caBaseAC, setCaBaseAC] = useState(14)
+  const [caCategory, setCaCategory] = useState<CustomArmorDef['category']>('medium')
+  const [caExtraAC, setCaExtraAC] = useState(0)
+  const [caSaveBonuses, setCaSaveBonuses] = useState<Record<string, number>>({})
+  const [caSkillBonuses, setCaSkillBonuses] = useState<Record<string, number>>({})
+  const [caStatBonuses, setCaStatBonuses] = useState<Record<string, number>>({})
+
+  // ── Custom slot item builder ───────────────────────────────────────────────
+  const [csiName, setCsiName] = useState('')
+  const [csiDescription, setCsiDescription] = useState('')
+  const [csiSlotKey, setCsiSlotKey] = useState<'head' | 'gauntlets' | 'boots' | 'neck' | 'ring1' | 'ring2'>('head')
+  const [csiArmorType, setCsiArmorType] = useState<'light' | 'medium' | 'heavy' | ''>('')
+  const [csiAcBonus, setCsiAcBonus] = useState(0)
+  const [csiAtkBonus, setCsiAtkBonus] = useState(0)
+  const [csiDmgBonus, setCsiDmgBonus] = useState(0)
+  const [csiSpellAtkBonus, setCsiSpellAtkBonus] = useState(0)
+  const [csiSpellDcBonus, setCsiSpellDcBonus] = useState(0)
+  const [csiSaveBonuses, setCsiSaveBonuses] = useState<Record<string, number>>({})
+  const [csiSkillBonuses, setCsiSkillBonuses] = useState<Record<string, number>>({})
+  const [csiStatBonuses, setCsiStatBonuses] = useState<Record<string, number>>({})
+  const [csiSetStats, setCsiSetStats] = useState<Record<string, number>>({})
+  const [csiSpellSlots, setCsiSpellSlots] = useState<Record<string, number>>({})
+
+  // ── Item library ──────────────────────────────────────────────────────────
+  const [libraryItems, setLibraryItems] = useState<InventoryItem[]>([])
+  const [librarySearch, setLibrarySearch] = useState('')
+  const [librarySlotFilter, setLibrarySlotFilter] = useState<string>('all')
 
   // ── Derived lists ──────────────────────────────────────────────────────────
   const allSpells = useMemo(() => Object.entries(spellMap)
@@ -105,6 +146,15 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
     fetch('/api/maneuvers').then(r => r.json()).then((ms: { id: string; name: string; description: string }[]) => {
       setAllManeuvers(ms ?? [])
     }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/item-library', { credentials: 'include' })
+      .then(r => r.json())
+      .then((entries: { id: string; name: string; slotKey: string; itemData: InventoryItem }[]) => {
+        setLibraryItems(entries?.map(e => e.itemData) ?? [])
+      })
+      .catch(() => {})
   }, [])
 
   // ── Save ───────────────────────────────────────────────────────────────────
@@ -129,6 +179,9 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
           inventory,
           maneuvers,
           superiorityDiceMax,
+          customSpells,
+          updatePrimalCompanion: true,
+          primalCompanion: companion,
         }),
       })
       if (!res.ok) {
@@ -137,6 +190,12 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
         return
       }
       const updated: Character = await res.json()
+
+      // Archive: log any meaningful changes to the campaign archive
+      if (character.campaignId) {
+        logDMEditToArchive(character, updated, spellMap)
+      }
+
       onSaved(updated)
       onClose()
     } catch (e) {
@@ -146,7 +205,99 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
     }
   }
 
+  function logDMEditToArchive(before: Character, after: Character, spells: Record<string, { name: string; level: number }>) {
+    type Change = { kind: string; name: string; detail?: string }
+    const changes: Change[] = []
+
+    // Spells
+    const beforeSpells = new Set(before.spellsKnown ?? [])
+    const afterSpells = new Set(after.spellsKnown ?? [])
+    for (const id of afterSpells) {
+      if (!beforeSpells.has(id)) changes.push({ kind: 'spell_added', name: spells[id]?.name ?? id, detail: spells[id]?.level != null ? `Level ${spells[id].level}` : undefined })
+    }
+    for (const id of beforeSpells) {
+      if (!afterSpells.has(id)) changes.push({ kind: 'spell_removed', name: spells[id]?.name ?? id })
+    }
+
+    // DM feats
+    const beforeFeats = new Set(before.characterFeatures?.dmFeats ?? [])
+    const afterFeats = new Set(after.characterFeatures?.dmFeats ?? [])
+    for (const f of afterFeats) { if (!beforeFeats.has(f)) changes.push({ kind: 'feat_added', name: f }) }
+    for (const f of beforeFeats) { if (!afterFeats.has(f)) changes.push({ kind: 'feat_removed', name: f }) }
+
+    // Custom feats (keyed by name since CustomFeat has no id)
+    const beforeCFNames = new Set((before.characterFeatures?.customFeats ?? []).map(f => f.name))
+    const afterCFNames = new Set((after.characterFeatures?.customFeats ?? []).map(f => f.name))
+    for (const f of after.characterFeatures?.customFeats ?? []) {
+      if (!beforeCFNames.has(f.name)) changes.push({ kind: 'feat_added', name: f.name, detail: 'custom' })
+    }
+    for (const f of before.characterFeatures?.customFeats ?? []) {
+      if (!afterCFNames.has(f.name)) changes.push({ kind: 'feat_removed', name: f.name })
+    }
+
+    // Inventory
+    const beforeInvIds = new Set((before.inventory ?? []).map((i: { id: string }) => i.id))
+    const afterInvIds = new Set((after.inventory ?? []).map((i: { id: string }) => i.id))
+    for (const item of (after.inventory ?? []) as { id: string; name: string; itemType?: string }[]) {
+      if (!beforeInvIds.has(item.id)) changes.push({ kind: 'item_added', name: item.name, detail: item.itemType })
+    }
+    for (const item of (before.inventory ?? []) as { id: string; name: string }[]) {
+      if (!afterInvIds.has(item.id)) changes.push({ kind: 'item_removed', name: item.name })
+    }
+
+    // Maneuvers
+    const beforeMan = new Set(before.characterFeatures?.maneuvers ?? [])
+    const afterMan = new Set(after.characterFeatures?.maneuvers ?? [])
+    for (const m of afterMan) { if (!beforeMan.has(m)) changes.push({ kind: 'maneuver_added', name: m as string }) }
+    for (const m of beforeMan) { if (!afterMan.has(m)) changes.push({ kind: 'maneuver_removed', name: m as string }) }
+
+    // Custom spells
+    const beforeCSIds = new Set((before.characterFeatures?.customSpells ?? []).map(cs => cs.id))
+    const afterCSIds = new Set((after.characterFeatures?.customSpells ?? []).map(cs => cs.id))
+    for (const cs of (after.characterFeatures?.customSpells ?? [])) {
+      if (!beforeCSIds.has(cs.id)) changes.push({ kind: 'spell_added', name: cs.name, detail: cs.level === 0 ? 'Cantrip (Custom)' : `Level ${cs.level} (Custom)` })
+    }
+    for (const cs of (before.characterFeatures?.customSpells ?? [])) {
+      if (!afterCSIds.has(cs.id)) changes.push({ kind: 'spell_removed', name: cs.name })
+    }
+
+    if (changes.length === 0) return
+
+    const charName = `${before.name}${before.lastName ? ' ' + before.lastName : ''}`
+    const summary = changes.map(c => {
+      const verb = c.kind.endsWith('_added') ? '+' : '−'
+      return `${verb} ${c.name}${c.detail ? ` (${c.detail})` : ''}`
+    }).join(', ')
+
+    fetch(`/api/campaigns/${before.campaignId}/archive`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'dm_edit',
+        title: `DM Grant — ${charName}`,
+        summary,
+        data: { characterName: charName, changes },
+      }),
+    }).catch(() => {})
+  }
+
   function genId() { return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }
+
+  async function saveToLibrary(item: InventoryItem) {
+    try {
+      await fetch('/api/item-library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ id: item.id, name: item.name, slotKey: item.slotKey ?? '', itemData: item }),
+      })
+      setLibraryItems(prev => {
+        const without = prev.filter(i => i.id !== item.id)
+        return [...without, item]
+      })
+    } catch {}
+  }
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'stats', label: 'Stats' },
@@ -155,6 +306,7 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
     { key: 'spells', label: 'Spells' },
     { key: 'inventory', label: 'Inventory' },
     { key: 'maneuvers', label: 'Maneuvers' },
+    { key: 'companion', label: companion ? '🐾 Companion' : 'Companion' },
   ]
 
   return (
@@ -440,12 +592,202 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                   }
                 </div>
               </Section>
+
+              {/* Custom Spells */}
+              {customSpells.length > 0 && (
+                <Section title="Custom Spells (Granted)">
+                  <div className="space-y-1">
+                    {customSpells.map(cs => (
+                      <div key={cs.id} className="flex items-center justify-between gap-3 bg-dark-card border border-purple-900/40 rounded px-3 py-2">
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-display text-white">{cs.name}</span>
+                          <span className="text-xs font-body text-purple-400/70 ml-2">
+                            {cs.level === 0 ? 'Cantrip' : `Lv ${cs.level}`}{cs.school ? ` · ${cs.school}` : ''}
+                          </span>
+                          <span className="text-xs font-body text-purple-500/60 ml-2">Custom</span>
+                        </div>
+                        <button
+                          onClick={() => setCustomSpells(p => p.filter(x => x.id !== cs.id))}
+                          className="text-red-500 hover:text-red-400 text-xs font-body shrink-0"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              <Section title="Create Custom Spell">
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
+                      <label className="block text-xs font-body text-gray-500 mb-1">Spell Name *</label>
+                      <input
+                        type="text" placeholder="e.g. Arcane Surge"
+                        value={newSpell.name}
+                        onChange={e => setNewSpell(p => ({ ...p, name: e.target.value }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-body text-gray-500 mb-1">Level</label>
+                      <select
+                        value={newSpell.level}
+                        onChange={e => setNewSpell(p => ({ ...p, level: Number(e.target.value) }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      >
+                        <option value={0}>Cantrip</option>
+                        {[1,2,3,4,5,6,7,8,9].map(l => <option key={l} value={l}>Level {l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-body text-gray-500 mb-1">School</label>
+                      <input
+                        type="text" placeholder="e.g. Evocation"
+                        value={newSpell.school}
+                        onChange={e => setNewSpell(p => ({ ...p, school: e.target.value }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-body text-gray-500 mb-1">Casting Time</label>
+                      <input
+                        type="text" placeholder="1 action"
+                        value={newSpell.castingTime}
+                        onChange={e => setNewSpell(p => ({ ...p, castingTime: e.target.value }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-body text-gray-500 mb-1">Range</label>
+                      <input
+                        type="text" placeholder="30 ft."
+                        value={newSpell.range}
+                        onChange={e => setNewSpell(p => ({ ...p, range: e.target.value }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-body text-gray-500 mb-1">Duration</label>
+                      <input
+                        type="text" placeholder="Instantaneous"
+                        value={newSpell.duration}
+                        onChange={e => setNewSpell(p => ({ ...p, duration: e.target.value }))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 mt-1">
+                      <input
+                        type="checkbox"
+                        id="custom-spell-conc"
+                        checked={newSpell.concentration}
+                        onChange={e => setNewSpell(p => ({ ...p, concentration: e.target.checked }))}
+                        className="accent-gold"
+                      />
+                      <label htmlFor="custom-spell-conc" className="text-xs font-body text-gray-400 cursor-pointer">Concentration</label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-body text-gray-500 mb-1">Description</label>
+                    <textarea
+                      rows={4}
+                      placeholder="Describe what the spell does…"
+                      value={newSpell.description}
+                      onChange={e => setNewSpell(p => ({ ...p, description: e.target.value }))}
+                      className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none resize-none"
+                    />
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (!newSpell.name.trim()) return
+                      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+                      setCustomSpells(p => [...p, { id, ...newSpell }])
+                      setNewSpell({ ...BLANK_CUSTOM_SPELL })
+                    }}
+                    className="w-full px-3 py-2 rounded bg-purple-900/40 border border-purple-700/50 text-purple-300 font-body text-sm hover:bg-purple-800/40 transition-colors disabled:opacity-40"
+                    disabled={!newSpell.name.trim()}
+                  >
+                    + Add Custom Spell
+                  </button>
+                </div>
+              </Section>
             </>
           )}
 
           {/* ── INVENTORY TAB ── */}
           {tab === 'inventory' && (
             <>
+              {/* Give Item from Library */}
+              <Section title="Give Item from Library">
+                <div className="flex gap-2 mb-3">
+                  <input
+                    type="text" placeholder="Search items…"
+                    value={librarySearch}
+                    onChange={e => setLibrarySearch(e.target.value)}
+                    className="flex-1 bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                  />
+                  <select
+                    value={librarySlotFilter}
+                    onChange={e => setLibrarySlotFilter(e.target.value)}
+                    className="bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                  >
+                    <option value="all">All slots</option>
+                    <option value="melee">Melee</option>
+                    <option value="ranged">Ranged</option>
+                    <option value="offhand">Offhand</option>
+                    <option value="chest">Chest</option>
+                    <option value="head">Head</option>
+                    <option value="gauntlets">Gauntlets</option>
+                    <option value="boots">Boots</option>
+                    <option value="neck">Neck</option>
+                    <option value="ring1">Ring 1</option>
+                    <option value="ring2">Ring 2</option>
+                  </select>
+                </div>
+                {libraryItems.length === 0 ? (
+                  <p className="text-gray-600 font-body text-sm italic">No items in library yet. Items you create below are automatically added.</p>
+                ) : (
+                  <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                    {libraryItems
+                      .filter(item => {
+                        const matchSearch = item.name.toLowerCase().includes(librarySearch.toLowerCase())
+                        const matchSlot = librarySlotFilter === 'all' || item.slotKey === librarySlotFilter
+                        return matchSearch && matchSlot
+                      })
+                      .map(libItem => {
+                        const alreadyHas = inventory.some(i => i.id === libItem.id)
+                        const subLabel = libItem.customWeapon
+                          ? `${libItem.customWeapon.damageDice} ${libItem.customWeapon.damageType}${libItem.customWeapon.enchantBonus > 0 ? ` +${libItem.customWeapon.enchantBonus}` : ''}`
+                          : libItem.customArmor
+                          ? `${libItem.customArmor.category} · AC ${libItem.customArmor.baseAC}`
+                          : libItem.customSlotItem
+                          ? `${libItem.slotKey ?? ''}${libItem.customSlotItem.acBonus ? ` · AC +${libItem.customSlotItem.acBonus}` : ''}`
+                          : libItem.itemType
+                        return (
+                          <div key={libItem.id} className="flex items-center justify-between gap-3 px-3 py-2 bg-dark-card border border-dark-border rounded">
+                            <div className="min-w-0">
+                              <div className="text-sm font-display text-white">{libItem.name}</div>
+                              <div className="text-xs font-body text-gray-500 mt-0.5">{subLabel}</div>
+                            </div>
+                            <button
+                              disabled={alreadyHas}
+                              onClick={() => {
+                                const newItem: InventoryItem = { ...libItem, id: genId(), quantity: 1 }
+                                setInventory(p => [...p, newItem])
+                              }}
+                              className="shrink-0 px-3 py-1 bg-gold/20 border border-gold/40 text-gold font-display text-xs rounded hover:bg-gold/30 transition-colors disabled:opacity-30"
+                            >
+                              {alreadyHas ? 'In Inventory' : '+ Give'}
+                            </button>
+                          </div>
+                        )
+                      })
+                    }
+                  </div>
+                )}
+              </Section>
+
               <Section title="Current Inventory">
                 {inventory.length === 0 ? (
                   <p className="text-gray-600 font-body text-sm">No items.</p>
@@ -592,6 +934,13 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                     onChange={e => setCwName(e.target.value)}
                     className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
                   />
+                  <textarea
+                    placeholder="Special abilities / extra text (optional) — shown on hover in character sheet…"
+                    value={cwDescription}
+                    onChange={e => setCwDescription(e.target.value)}
+                    rows={2}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none resize-none"
+                  />
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -725,17 +1074,198 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
                         extraDamage: cwExtras,
                       }
                       const slotKey = cwCategory.includes('ranged') ? 'ranged' as const : 'melee' as const
-                      setInventory(p => [...p, {
+                      const newItem: InventoryItem = {
                         id, name: cwName.trim(), itemType: 'weapon' as const,
                         refId: id, slotKey, quantity: 1,
                         customWeapon: def,
-                      }])
-                      setCwName(''); setCwDamageDice('1d8'); setCwDamageType('Slashing')
+                        description: cwDescription.trim() || undefined,
+                      }
+                      setInventory(p => [...p, newItem])
+                      saveToLibrary(newItem)
+                      setCwName(''); setCwDescription(''); setCwDamageDice('1d8'); setCwDamageType('Slashing')
                       setCwCategory('martial_melee'); setCwTags([]); setCwEnchant(0); setCwExtras([])
                     }}
                     className="w-full px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
                   >
                     + Create Weapon &amp; Add to Inventory
+                  </button>
+                </div>
+              </Section>
+
+              {/* Create custom armor */}
+              <Section title="Create Custom Armor (Chest)">
+                <div className="space-y-3">
+                  <input
+                    type="text" placeholder="Armor name…"
+                    value={caName}
+                    onChange={e => setCaName(e.target.value)}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                  />
+                  <textarea
+                    placeholder="Special abilities / extra text (optional) — shown on hover…"
+                    value={caDescription}
+                    onChange={e => setCaDescription(e.target.value)}
+                    rows={2}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none resize-none"
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Base AC</label>
+                      <input
+                        type="number" min={1} max={25}
+                        value={caBaseAC}
+                        onChange={e => setCaBaseAC(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Armor Type (DEX cap)</label>
+                      <select value={caCategory} onChange={e => setCaCategory(e.target.value as CustomArmorDef['category'])}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        <option value="clothing">Clothing (full DEX)</option>
+                        <option value="light">Light (full DEX)</option>
+                        <option value="medium">Medium (DEX max +2)</option>
+                        <option value="heavy">Heavy (no DEX)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-gray-500 font-body text-xs mb-1 block">Extra AC (flat bonus, applied last)</label>
+                    <input
+                      type="number" min={0} max={10}
+                      value={caExtraAC}
+                      onChange={e => setCaExtraAC(Number(e.target.value))}
+                      className="w-24 bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                    />
+                  </div>
+                  <BonusRecordEditor label="Saving Throw Bonuses" keys={['str','dex','con','int','wis','cha']} keyLabels={ABILITY_LABELS_SHORT} value={caSaveBonuses} onChange={setCaSaveBonuses} />
+                  <BonusRecordEditor label="Skill Check Bonuses" keys={ALL_SKILLS.map(s => s.name)} value={caSkillBonuses} onChange={setCaSkillBonuses} />
+                  <BonusRecordEditor label="Stat Bonuses" keys={['str','dex','con','int','wis','cha']} keyLabels={ABILITY_LABELS_SHORT} value={caStatBonuses} onChange={setCaStatBonuses} />
+                  <button
+                    disabled={!caName.trim()}
+                    onClick={() => {
+                      const id = genId()
+                      const def: CustomArmorDef = {
+                        baseAC: caBaseAC, category: caCategory, extraAC: caExtraAC,
+                        saveBonuses: caSaveBonuses, skillBonuses: caSkillBonuses, statBonuses: caStatBonuses,
+                      }
+                      const newItem: InventoryItem = {
+                        id, name: caName.trim(), itemType: 'armor' as const,
+                        refId: id, slotKey: 'chest' as const, quantity: 1,
+                        customArmor: def, description: caDescription.trim() || undefined,
+                      }
+                      setInventory(p => [...p, newItem])
+                      saveToLibrary(newItem)
+                      setCaName(''); setCaDescription(''); setCaBaseAC(14); setCaCategory('medium')
+                      setCaExtraAC(0); setCaSaveBonuses({}); setCaSkillBonuses({}); setCaStatBonuses({})
+                    }}
+                    className="w-full px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
+                  >
+                    + Create Armor &amp; Add to Inventory
+                  </button>
+                </div>
+              </Section>
+
+              {/* Create custom slot item */}
+              <Section title="Create Custom Slot Item (Head / Gauntlets / Boots / Neck / Ring)">
+                <div className="space-y-3">
+                  <input
+                    type="text" placeholder="Item name…"
+                    value={csiName}
+                    onChange={e => setCsiName(e.target.value)}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                  />
+                  <textarea
+                    placeholder="Special abilities / extra text (optional) — shown on hover…"
+                    value={csiDescription}
+                    onChange={e => setCsiDescription(e.target.value)}
+                    rows={2}
+                    className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none resize-none"
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Slot</label>
+                      <select value={csiSlotKey} onChange={e => setCsiSlotKey(e.target.value as typeof csiSlotKey)}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                        <option value="head">Head</option>
+                        <option value="gauntlets">Gauntlets</option>
+                        <option value="boots">Boots</option>
+                        <option value="neck">Neck</option>
+                        <option value="ring1">Ring 1</option>
+                        <option value="ring2">Ring 2</option>
+                      </select>
+                    </div>
+                    {['head','gauntlets','boots'].includes(csiSlotKey) && (
+                      <div>
+                        <label className="text-gray-500 font-body text-xs mb-1 block">Armor Type</label>
+                        <select value={csiArmorType} onChange={e => setCsiArmorType(e.target.value as typeof csiArmorType)}
+                          className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none">
+                          <option value="">None</option>
+                          <option value="light">Light</option>
+                          <option value="medium">Medium</option>
+                          <option value="heavy">Heavy</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">AC Bonus</label>
+                      <input type="number" value={csiAcBonus} onChange={e => setCsiAcBonus(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Atk Bonus</label>
+                      <input type="number" value={csiAtkBonus} onChange={e => setCsiAtkBonus(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Dmg Bonus</label>
+                      <input type="number" value={csiDmgBonus} onChange={e => setCsiDmgBonus(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Spell Atk</label>
+                      <input type="number" value={csiSpellAtkBonus} onChange={e => setCsiSpellAtkBonus(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Spell DC Bonus</label>
+                      <input type="number" value={csiSpellDcBonus} onChange={e => setCsiSpellDcBonus(Number(e.target.value))}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none" />
+                    </div>
+                  </div>
+                  <BonusRecordEditor label="Saving Throw Bonuses" keys={['str','dex','con','int','wis','cha']} keyLabels={ABILITY_LABELS_SHORT} value={csiSaveBonuses} onChange={setCsiSaveBonuses} />
+                  <BonusRecordEditor label="Skill Check Bonuses" keys={ALL_SKILLS.map(s => s.name)} value={csiSkillBonuses} onChange={setCsiSkillBonuses} />
+                  <BonusRecordEditor label="Stat Bonuses" keys={['str','dex','con','int','wis','cha']} keyLabels={ABILITY_LABELS_SHORT} value={csiStatBonuses} onChange={setCsiStatBonuses} />
+                  <BonusRecordEditor label="Set Stat to Value" keys={['str','dex','con','int','wis','cha']} keyLabels={ABILITY_LABELS_SHORT} value={csiSetStats} onChange={setCsiSetStats} zeroMeansOff />
+                  <SpellSlotsEditor value={csiSpellSlots} onChange={setCsiSpellSlots} />
+                  <button
+                    disabled={!csiName.trim()}
+                    onClick={() => {
+                      const id = genId()
+                      const def: CustomSlotItemDef = {
+                        acBonus: csiAcBonus,
+                        armorType: csiArmorType || undefined,
+                        saveBonuses: csiSaveBonuses, skillBonuses: csiSkillBonuses,
+                        atkBonus: csiAtkBonus, dmgBonus: csiDmgBonus,
+                        statBonuses: csiStatBonuses, setStats: csiSetStats,
+                        spellSlots: csiSpellSlots, spellAtkBonus: csiSpellAtkBonus, spellDcBonus: csiSpellDcBonus,
+                      }
+                      const newItem: InventoryItem = {
+                        id, name: csiName.trim(), itemType: 'misc' as const,
+                        refId: id, slotKey: csiSlotKey, quantity: 1,
+                        customSlotItem: def, description: csiDescription.trim() || undefined,
+                      }
+                      setInventory(p => [...p, newItem])
+                      saveToLibrary(newItem)
+                      setCsiName(''); setCsiDescription(''); setCsiSlotKey('head'); setCsiArmorType('')
+                      setCsiAcBonus(0); setCsiAtkBonus(0); setCsiDmgBonus(0); setCsiSpellAtkBonus(0); setCsiSpellDcBonus(0)
+                      setCsiSaveBonuses({}); setCsiSkillBonuses({}); setCsiStatBonuses({}); setCsiSetStats({}); setCsiSpellSlots({})
+                    }}
+                    className="w-full px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
+                  >
+                    + Create Item &amp; Add to Inventory
                   </button>
                 </div>
               </Section>
@@ -805,6 +1335,168 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
             </>
           )}
 
+          {/* ── COMPANION TAB ── */}
+          {tab === 'companion' && (
+            <>
+              {companion ? (
+                <>
+                  <Section title="Current Companion">
+                    <div className="bg-dark-card border border-green-700/40 rounded px-4 py-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="font-display text-white text-sm">{companion.name}</span>
+                          <span className="text-xs font-body text-gray-400 ml-2">({companion.animalType})</span>
+                          <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-display uppercase ${
+                            companion.beastType === 'land' ? 'bg-green-900/40 text-green-300 border border-green-700/40' :
+                            companion.beastType === 'sea' ? 'bg-blue-900/40 text-blue-300 border border-blue-700/40' :
+                            'bg-sky-900/40 text-sky-300 border border-sky-700/40'
+                          }`}>
+                            Beast of the {companion.beastType.charAt(0).toUpperCase() + companion.beastType.slice(1)}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setCompanion(null)}
+                          className="text-red-500 hover:text-red-400 font-body text-xs"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="text-xs font-body text-gray-500 mt-1">
+                        HP: {companion.currentHp} / {primalCompanionMaxHP(companion.beastType, character.level, modNum(scores.wis))}
+                        &nbsp;·&nbsp; AC: {13 + character.proficiencyBonus}
+                        &nbsp;·&nbsp; Atk: +{character.proficiencyBonus + modNum(scores.wis)} (Spell Atk)
+                      </div>
+                    </div>
+                  </Section>
+
+                  <Section title="Edit Companion">
+                    <div className="space-y-3">
+                      <div>
+                        <label className="text-gray-500 font-body text-xs mb-1 block">Beast Type</label>
+                        <div className="flex gap-2">
+                          {(['land', 'sea', 'sky'] as const).map(bt => (
+                            <button
+                              key={bt}
+                              onClick={() => {
+                                setCompanionBeastType(bt)
+                                setCompanion(c => c ? { ...c, beastType: bt } : c)
+                              }}
+                              className={`flex-1 py-2 rounded font-display text-sm transition-colors border ${
+                                companion.beastType === bt
+                                  ? 'bg-gold/20 border-gold/60 text-gold'
+                                  : 'bg-dark-card border-dark-border text-gray-400 hover:border-gold/30'
+                              }`}
+                            >
+                              {bt === 'land' ? 'Land' : bt === 'sea' ? 'Sea' : 'Sky'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-gray-500 font-body text-xs mb-1 block">Companion Name</label>
+                        <input
+                          type="text" placeholder="e.g. Rex, Luna, Mist…"
+                          value={companion.name}
+                          onChange={e => setCompanion(c => c ? { ...c, name: e.target.value } : c)}
+                          className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-gray-500 font-body text-xs mb-1 block">Animal Type</label>
+                        <input
+                          type="text" placeholder={
+                            companion.beastType === 'land' ? 'e.g. Wolf, Giant Boar, Black Bear…' :
+                            companion.beastType === 'sea' ? 'e.g. Reef Shark, Giant Sea Horse, Octopus…' :
+                            'e.g. Giant Eagle, Hawk, Giant Owl…'
+                          }
+                          value={companion.animalType}
+                          onChange={e => setCompanion(c => c ? { ...c, animalType: e.target.value } : c)}
+                          className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </Section>
+                </>
+              ) : (
+                <Section title="Grant Primal Companion">
+                  <p className="text-gray-500 font-body text-sm mb-4">
+                    Grant a Primal Companion to this character (Beast Master Ranger feature, 2024 PHB).
+                    The companion's stats scale with the character's level, Proficiency Bonus, and Wisdom.
+                  </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Beast Type</label>
+                      <div className="flex gap-2">
+                        {(['land', 'sea', 'sky'] as const).map(bt => (
+                          <button
+                            key={bt}
+                            onClick={() => setCompanionBeastType(bt)}
+                            className={`flex-1 py-2 rounded font-display text-sm transition-colors border ${
+                              companionBeastType === bt
+                                ? 'bg-gold/20 border-gold/60 text-gold'
+                                : 'bg-dark-card border-dark-border text-gray-400 hover:border-gold/30'
+                            }`}
+                          >
+                            {bt === 'land' ? 'Land' : bt === 'sea' ? 'Sea' : 'Sky'}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-gray-600 font-body text-xs mt-1">
+                        {companionBeastType === 'land' && 'Medium Beast — 40 ft. walk/climb. Charge + Maul attack.'}
+                        {companionBeastType === 'sea' && 'Medium Beast — 5 ft. walk, 60 ft. swim. Amphibious. Binding Strike (Grapple).'}
+                        {companionBeastType === 'sky' && 'Small Beast — 10 ft. walk, 60 ft. fly. Flyby (no OA). Shred attack.'}
+                      </p>
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Companion Name</label>
+                      <input
+                        type="text" placeholder="e.g. Rex, Luna, Mist…"
+                        value={companionName}
+                        onChange={e => setCompanionName(e.target.value)}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-gray-500 font-body text-xs mb-1 block">Animal Type</label>
+                      <input
+                        type="text" placeholder={
+                          companionBeastType === 'land' ? 'e.g. Wolf, Giant Boar, Black Bear…' :
+                          companionBeastType === 'sea' ? 'e.g. Reef Shark, Giant Sea Horse, Octopus…' :
+                          'e.g. Giant Eagle, Hawk, Giant Owl…'
+                        }
+                        value={companionAnimalType}
+                        onChange={e => setCompanionAnimalType(e.target.value)}
+                        className="w-full bg-dark-card border border-dark-border rounded px-3 py-2 text-white font-body text-sm focus:border-gold/60 focus:outline-none"
+                      />
+                    </div>
+                    <div className="bg-dark-bg border border-dark-border rounded px-3 py-2 text-xs font-body text-gray-500 space-y-0.5">
+                      <div>HP: <span className="text-gold">{primalCompanionMaxHP(companionBeastType, character.level, modNum(scores.wis))}</span> ({companionBeastType === 'sky' ? '4' : '5'} × Lv{character.level} + WIS {modNum(scores.wis) >= 0 ? `+${modNum(scores.wis)}` : modNum(scores.wis)})</div>
+                      <div>AC: <span className="text-gold">{13 + character.proficiencyBonus}</span> (13 + PB +{character.proficiencyBonus})</div>
+                      <div>Spell Attack: <span className="text-gold">+{character.proficiencyBonus + modNum(scores.wis)}</span> (PB + WIS mod)</div>
+                      <div>Spell Save DC: <span className="text-gold">{8 + character.proficiencyBonus + modNum(scores.wis)}</span></div>
+                    </div>
+                    <button
+                      disabled={!companionName.trim() || !companionAnimalType.trim()}
+                      onClick={() => {
+                        const wisMod = modNum(scores.wis)
+                        const maxHp = primalCompanionMaxHP(companionBeastType, character.level, wisMod)
+                        setCompanion({
+                          beastType: companionBeastType,
+                          name: companionName.trim(),
+                          animalType: companionAnimalType.trim(),
+                          currentHp: maxHp,
+                        })
+                      }}
+                      className="w-full px-4 py-2 bg-gold/20 border border-gold/40 text-gold font-display text-sm rounded hover:bg-gold/30 transition-colors disabled:opacity-40"
+                    >
+                      + Grant Primal Companion
+                    </button>
+                  </div>
+                </Section>
+              )}
+            </>
+          )}
+
         </div>
 
         {/* Footer */}
@@ -832,9 +1524,114 @@ export default function DMEditPanel({ character, spellMap, featDescriptions, onC
   )
 }
 
+const ABILITY_LABELS_SHORT: Record<string, string> = {
+  str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA',
+}
+
+function BonusRecordEditor({ label, keys, keyLabels, value, onChange, zeroMeansOff }: {
+  label: string
+  keys: string[]
+  keyLabels?: Record<string, string>
+  value: Record<string, number>
+  onChange: (v: Record<string, number>) => void
+  zeroMeansOff?: boolean
+}) {
+  const active = keys.filter(k => value[k] !== undefined)
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className="text-gray-500 font-body text-xs">{label}</label>
+        <select
+          value=""
+          onChange={e => {
+            if (!e.target.value) return
+            onChange({ ...value, [e.target.value]: zeroMeansOff ? 10 : 1 })
+          }}
+          className="text-xs font-body bg-dark-card border border-dark-border rounded px-2 py-1 text-gray-300 focus:border-gold/60 focus:outline-none"
+        >
+          <option value="">+ Add…</option>
+          {keys.filter(k => value[k] === undefined).map(k => (
+            <option key={k} value={k}>{keyLabels?.[k] ?? k}</option>
+          ))}
+        </select>
+      </div>
+      {active.length === 0 && <p className="text-gray-700 font-body text-xs italic">None.</p>}
+      <div className="flex flex-wrap gap-2">
+        {active.map(k => (
+          <div key={k} className="flex items-center gap-1 bg-dark-bg border border-dark-border rounded px-2 py-1">
+            <span className="text-gray-400 font-body text-xs">{keyLabels?.[k] ?? k}</span>
+            <input
+              type="number"
+              value={value[k]}
+              onChange={e => onChange({ ...value, [k]: Number(e.target.value) })}
+              className="w-14 bg-transparent text-white font-body text-xs text-center focus:outline-none"
+            />
+            <button
+              onClick={() => { const n = { ...value }; delete n[k]; onChange(n) }}
+              className="text-gray-600 hover:text-red-400 font-body text-xs"
+            >×</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SpellSlotsEditor({ value, onChange }: {
+  value: Record<string, number>
+  onChange: (v: Record<string, number>) => void
+}) {
+  const levels = ['1','2','3','4','5','6','7','8','9']
+  const active = levels.filter(l => value[l] !== undefined)
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className="text-gray-500 font-body text-xs">Extra Spell Slots by Level</label>
+        <select
+          value=""
+          onChange={e => {
+            if (!e.target.value) return
+            onChange({ ...value, [e.target.value]: 1 })
+          }}
+          className="text-xs font-body bg-dark-card border border-dark-border rounded px-2 py-1 text-gray-300 focus:border-gold/60 focus:outline-none"
+        >
+          <option value="">+ Add level…</option>
+          {levels.filter(l => value[l] === undefined).map(l => (
+            <option key={l} value={l}>Level {l}</option>
+          ))}
+        </select>
+      </div>
+      {active.length === 0 && <p className="text-gray-700 font-body text-xs italic">None.</p>}
+      <div className="flex flex-wrap gap-2">
+        {active.map(l => (
+          <div key={l} className="flex items-center gap-1 bg-dark-bg border border-dark-border rounded px-2 py-1">
+            <span className="text-gray-400 font-body text-xs">Lv{l}</span>
+            <input
+              type="number" min={1} max={9}
+              value={value[l]}
+              onChange={e => onChange({ ...value, [l]: Number(e.target.value) })}
+              className="w-10 bg-transparent text-white font-body text-xs text-center focus:outline-none"
+            />
+            <span className="text-gray-600 font-body text-[10px]">slots</span>
+            <button
+              onClick={() => { const n = { ...value }; delete n[l]; onChange(n) }}
+              className="text-gray-600 hover:text-red-400 font-body text-xs"
+            >×</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function modStr(score: number) {
   const m = Math.floor((score - 10) / 2)
   return m >= 0 ? `+${m}` : `${m}`
+}
+
+function primalCompanionMaxHP(beastType: string, level: number, wisMod: number): number {
+  const hp = beastType === 'sky' ? 4 * level + wisMod : 5 * level + wisMod
+  return Math.max(1, hp)
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
